@@ -237,8 +237,9 @@
       '<div><b>' + o.pee + '</b><span>소변</span></div><div><b>' + o.poop + '</b><span>대변</span></div></div>';
     $('timeline').innerHTML = list.length ? list.map(function (r) {
       var endTxt = r.type === 'sleep' ? ' ~ ' + fmtTime(new Date(endTime(r))) : '';
-      return '<div class="item" role="button" tabindex="0" data-id="' + r.id + '"><span class="ic">' + (ICON[r.type] || '📝') + '</span><div class="tx">' + esc(BabyParser.describe(r)) +
-        '<small>' + fmtTime(r.time) + endTxt + (r.via ? ' · 🎙 ' + esc(r.via) : '') + '</small></div><span class="chev">›</span></div>';
+      return '<div class="swipe" data-sid="' + r.id + '"><div class="acts"><button type="button" class="act-edit" data-edit="' + r.id + '">수정</button><button type="button" class="act-del" data-del="' + r.id + '">삭제</button></div>' +
+        '<div class="item" role="button" tabindex="0" data-id="' + r.id + '"><span class="ic">' + (ICON[r.type] || '📝') + '</span><div class="tx">' + esc(BabyParser.describe(r)) +
+        '<small>' + fmtTime(r.time) + endTxt + (r.via ? ' · 🎙 ' + esc(r.via) : '') + '</small></div><span class="chev">›</span></div></div>';
     }).join('') : '<p class="empty">이 날의 기록이 없어요.</p>';
   }
 
@@ -270,6 +271,7 @@
   }
   var DOW = ['일', '월', '화', '수', '목', '금', '토'];
   function renderStats() {
+    renderPattern();
     var days = [], labels = [], feed = [], sleep = [], dia = [], today = startOfDay(new Date());
     for (var i = 6; i >= 0; i--) {
       var d = new Date(today); d.setDate(d.getDate() - i); var o = totals(dayRecs(d), d);
@@ -284,6 +286,65 @@
        ['수면', (avg(function (o) { return o.sleep; }) / 60).toFixed(1) + '시간'], ['기저귀', avg(function (o) { return o.pee + o.poop; }).toFixed(1) + '회']]
         .map(function (a) { return '<div class="avgrow"><span>' + a[0] + '</span><b>' + a[1] + '</b></div>'; }).join('') + '<p class="hint">기록이 있는 ' + act.length + '일 기준</p>';
   }
+  // ----- 하루 패턴: 날짜별 24시간 줄에 수면·수유·기저귀를 그려 생활 리듬을 한눈에 -----
+  var patDays = 7;
+  function patternChart(nd) {
+    var today = startOfDay(new Date()), W = 340, L = 44, R = 6, T = 18, rowH = nd > 7 ? 16 : 24, H = T + rowH * nd + 4, s = '', recs = myRecs();
+    function X(h) { return L + (W - L - R) * h / 24; }
+    for (var h = 0; h <= 24; h += 6) s += '<line x1="' + X(h) + '" y1="' + (T - 4) + '" x2="' + X(h) + '" y2="' + (H - 4) + '" class="pt-grid"/><text x="' + X(h) + '" y="' + (T - 7) + '" text-anchor="' + (h === 24 ? 'end' : 'middle') + '">' + h + '시</text>';
+    for (var i = 0; i < nd; i++) {
+      var d = new Date(today); d.setDate(d.getDate() - i);
+      var a = d.getTime(), b = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime(), y = T + i * rowH, mid = y + rowH / 2;
+      if (i % 2) s += '<rect x="' + L + '" y="' + y + '" width="' + (W - L - R) + '" height="' + rowH + '" class="pt-alt"/>';
+      s += '<text x="' + (L - 4) + '" y="' + (mid + 4) + '" text-anchor="end">' + (i === 0 ? '오늘' : (d.getMonth() + 1) + '/' + d.getDate()) + '</text>';
+      var span = (b - a) / 3600000;
+      recs.forEach(function (r) {
+        var t0 = new Date(r.time).getTime(), t1 = endTime(r);
+        if (r.type === 'sleep') {
+          var o0 = Math.max(t0, a), o1 = Math.min(t1, b); if (o1 <= o0) return;
+          var x0 = X((o0 - a) / 3600000 * 24 / span), x1 = X((o1 - a) / 3600000 * 24 / span);
+          s += '<rect x="' + x0.toFixed(1) + '" y="' + (y + 3) + '" width="' + Math.max(x1 - x0, 1.5).toFixed(1) + '" height="' + (rowH - 6) + '" rx="2" class="pt-sleep"/>';
+        } else if (t0 >= a && t0 < b && (r.type === 'feed' || r.type === 'diaper' || r.type === 'solid')) {
+          var x = X((t0 - a) / 3600000 * 24 / span).toFixed(1);
+          if (r.type === 'diaper') s += '<circle cx="' + x + '" cy="' + (y + rowH - 4) + '" r="2.6" class="' + (r.kind === 'pee' ? 'pt-pee' : 'pt-poop') + '"/>';
+          else s += '<rect x="' + (x - 1.5) + '" y="' + (y + 2) + '" width="3" height="' + (rowH / 2 + 1) + '" rx="1.5" class="' + (r.type === 'solid' ? 'pt-solid' : 'pt-feed') + '"/>';
+        }
+      });
+    }
+    return '<svg class="chart pattern" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="최근 ' + nd + '일 하루 패턴">' + s + '</svg>' +
+      '<div class="legend"><span><i class="lg-sleep"></i>수면</span><span><i class="lg-feed"></i>수유</span><span><i class="lg-solid"></i>이유식</span><span><i class="lg-pee"></i>소변</span><span><i class="lg-poop"></i>대변</span></div>';
+  }
+  function hm(min) { min = Math.round(min); var h = Math.floor(min / 60), m = min % 60; return h ? h + '시간' + (m ? ' ' + m + '분' : '') : m + '분'; }
+  function clock(minOfDay) { minOfDay = ((Math.round(minOfDay) % 1440) + 1440) % 1440; var h = Math.floor(minOfDay / 60), m = minOfDay % 60; return (h < 12 ? '오전 ' : '오후 ') + (h % 12 || 12) + '시' + (m ? ' ' + m + '분' : ''); }
+  function patternInsights(nd) {
+    var since = startOfDay(new Date()).getTime() - (nd - 1) * 864e5, recs = myRecs().filter(function (r) { return new Date(r.time).getTime() >= since; }), out = [];
+    var feeds = recs.filter(function (r) { return r.type === 'feed'; }).map(function (r) { return new Date(r.time).getTime(); }).sort(function (a, b) { return a - b; });
+    var gaps = []; for (var i = 1; i < feeds.length; i++) { var g = (feeds[i] - feeds[i - 1]) / 60000; if (g >= 20 && g <= 480) gaps.push(g); }
+    if (gaps.length >= 3) out.push(['🍼 평균 수유 간격', hm(gaps.reduce(function (a, b) { return a + b; }, 0) / gaps.length)]);
+    if (feeds.length >= 5) {
+      var bins = [0, 0, 0, 0, 0, 0, 0, 0]; feeds.forEach(function (t) { bins[Math.floor(new Date(t).getHours() / 3)]++; });
+      var top = bins.indexOf(Math.max.apply(null, bins)); out.push(['⏰ 수유가 가장 많은 때', top * 3 + '~' + (top * 3 + 3) + '시']);
+    }
+    var sleeps = recs.filter(function (r) { return r.type === 'sleep' && r.minutes; });
+    var night = sleeps.filter(function (r) { var h = new Date(r.time).getHours(); return (h >= 18 || h < 3) && r.minutes >= 120; });
+    if (night.length >= 2) {
+      var avgStart = night.reduce(function (a, r) { var d = new Date(r.time), m = d.getHours() * 60 + d.getMinutes(); return a + (m < 720 ? m + 1440 : m); }, 0) / night.length;
+      out.push(['🌙 밤잠 시작 (평균)', clock(avgStart)]);
+    }
+    if (sleeps.length) {
+      var byDay = {}; sleeps.forEach(function (r) { var k = dayKey(new Date(r.time)); byDay[k] = Math.max(byDay[k] || 0, r.minutes); });
+      var ks = Object.keys(byDay); out.push(['😴 하루 중 가장 긴 잠 (평균)', hm(ks.reduce(function (a, k) { return a + byDay[k]; }, 0) / ks.length)]);
+      var naps = sleeps.filter(function (r) { var h = new Date(r.time).getHours(); return h >= 6 && h < 18; });
+      if (naps.length) out.push(['☀️ 낮잠 (하루 평균)', (naps.length / Math.max(ks.length, 1)).toFixed(1) + '번 · 한 번에 ' + hm(naps.reduce(function (a, r) { return a + r.minutes; }, 0) / naps.length)]);
+    }
+    if (!out.length) return '<p class="empty">수유·수면 기록이 며칠 쌓이면 아이의 생활 리듬을 알려 드려요.</p>';
+    return out.map(function (a) { return '<div class="avgrow"><span>' + a[0] + '</span><b>' + a[1] + '</b></div>'; }).join('') + '<p class="hint">최근 ' + nd + '일 기록 기준</p>';
+  }
+  function renderPattern() { $('pattern').innerHTML = patternChart(patDays); $('patInsight').innerHTML = patternInsights(patDays); }
+  $('patSeg').onclick = function (e) {
+    var b = e.target.closest('[data-days]'); if (!b) return; patDays = +b.dataset.days;
+    [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); }); renderPattern();
+  };
   var KIND = { weightKg: ['w', 'kg'], heightCm: ['h', 'cm'], headCm: ['c', 'cm'] };
   function ageMonths(b, t) { return b.birth ? (t - new Date(b.birth + 'T00:00').getTime()) / (30.4375 * 864e5) : null; }
   function percentileChart(b, key, pts) {
@@ -684,7 +745,46 @@
     if (s) finishTimer(s);
     if (c) { delete myTimers()[c]; save(); render(); toast('타이머를 취소했어요'); }
   };
+  // 기록 목록: 왼쪽으로 밀면 수정·삭제 버튼, 누르면 수정 화면
+  var ACT_W = 148, openSw = null, drag = null;
+  function swClose(sw, anim) { if (!sw) return; var it = sw.querySelector('.item'); it.style.transition = anim === false ? 'none' : ''; it.style.transform = ''; sw.classList.remove('open'); if (openSw === sw) openSw = null; }
+  function swOpen(sw) { if (openSw && openSw !== sw) swClose(openSw); var it = sw.querySelector('.item'); it.style.transition = ''; it.style.transform = 'translateX(' + -ACT_W + 'px)'; sw.classList.add('open'); openSw = sw; }
+  function delRecord(id) {
+    var gone = data.records.filter(function (r) { return r.id === id; })[0]; if (!gone) return;
+    data.records = data.records.filter(function (r) { return r.id !== id; }); openSw = null; save(); render();
+    toast('삭제했어요', function () { data.records.push(gone); save(); render(); });
+  }
+  $('timeline').addEventListener('pointerdown', function (e) {
+    var sw = e.target.closest('.swipe'); if (!sw || e.target.closest('.acts') || e.pointerType === 'mouse' && e.button) return;
+    drag = { sw: sw, x: e.clientX, y: e.clientY, base: sw.classList.contains('open') ? -ACT_W : 0, dx: 0, on: false, id: e.pointerId };
+  });
+  $('timeline').addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.on) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }   // 세로 스크롤
+      if (Math.abs(dx) < 8) return;
+      drag.on = true; if (openSw && openSw !== drag.sw) swClose(openSw);
+      try { drag.sw.setPointerCapture(e.pointerId); } catch (x) {}
+    }
+    drag.dx = dx; var v = Math.min(0, Math.max(-ACT_W - 40, drag.base + dx)), it = drag.sw.querySelector('.item');
+    it.style.transition = 'none'; it.style.transform = 'translateX(' + v + 'px)';
+  });
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.id) return; var d = drag; drag = null;
+    if (!d.on) return;
+    d.sw.dataset.dragged = '1'; setTimeout(function () { delete d.sw.dataset.dragged; }, 50);
+    if (d.base + d.dx < -ACT_W / 2.5) swOpen(d.sw); else swClose(d.sw);
+  }
+  $('timeline').addEventListener('pointerup', endDrag);
+  $('timeline').addEventListener('pointercancel', function (e) { if (drag && drag.on) endDrag(e); else drag = null; });
+  document.addEventListener('pointerdown', function (e) { if (openSw && !openSw.contains(e.target)) swClose(openSw); }, true);
   $('timeline').onclick = function (e) {
+    var dl = e.target.closest('[data-del]'), ed = e.target.closest('[data-edit]');
+    if (dl) { delRecord(dl.dataset.del); return; }
+    if (ed) { swClose(ed.closest('.swipe'), false); var rr = data.records.filter(function (x) { return x.id === ed.dataset.edit; })[0]; if (rr) openSheet(rr.type, rr); return; }
+    var sw = e.target.closest('.swipe'); if (sw && sw.dataset.dragged) return;
+    if (sw && sw.classList.contains('open')) { swClose(sw); return; }
     var it = e.target.closest('.item'); if (!it) return;
     var r = data.records.filter(function (x) { return x.id === it.dataset.id; })[0]; if (r) openSheet(r.type, r);
   };

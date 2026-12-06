@@ -39,6 +39,16 @@ server.listen(0, async () => {
     await p.click('#timeline .item >> nth=0'); await p.click('#sheetDel'); ok('시트에서 삭제');
     await p.click('#toast button'); ok('삭제 실행취소');
 
+    { // 왼쪽으로 밀어서 삭제
+      const n0 = await items(), box = await p.locator('#timeline .item >> nth=0').boundingBox();
+      await p.mouse.move(box.x + box.width - 20, box.y + box.height / 2); await p.mouse.down();
+      for (let k = 1; k <= 8; k++) await p.mouse.move(box.x + box.width - 20 - k * 20, box.y + box.height / 2);
+      await p.mouse.up(); await p.waitForTimeout(300);
+      assert.ok(await p.isVisible('#timeline .swipe.open [data-del]')); assert.ok(!(await p.isVisible('#sheet')));
+      await p.click('#timeline .swipe.open [data-del]'); assert.equal(await items(), n0 - 1);
+      await p.click('#toast button'); assert.equal(await items(), n0); ok('밀어서 삭제 + 실행취소');
+    }
+
     await p.click('[data-act="sheet:temp"]'); await p.fill('[name=value]', '50'); await p.click('#sheetForm button[type=submit]');
     assert.match(await p.innerText('#toast'), /34~43/); await p.click('#sheetCancel'); ok('체온 범위 검증');
 
@@ -75,6 +85,8 @@ server.listen(0, async () => {
     if (SHOTS) await p.screenshot({ path: SHOTS + '/vax.png', fullPage: true });
 
     await p.click('[data-tab=stats]'); assert.ok(await p.locator('#chFeed svg').count()); ok('통계 차트');
+    assert.ok(await p.locator('#pattern svg .pt-sleep').count()); assert.ok(await p.locator('#pattern svg .pt-feed').count());
+    await p.click('#patSeg [data-days="14"]'); assert.match(await p.getAttribute('#pattern svg', 'aria-label'), /14일/); ok('하루 패턴');
     if (SHOTS) await p.screenshot({ path: SHOTS + '/stats.png', fullPage: true });
 
     // 아기 추가 → 삭제 시 이름이 덮어써지지 않는지(이전 버그)
