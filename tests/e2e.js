@@ -176,33 +176,35 @@ server.listen(0, async () => {
     await ip.click('#installClose'); await ip.reload(); assert.ok(!(await ip.isVisible('#installTip'))); ok('아이폰: 안내 닫기 기억');
     assert.deepEqual(ierrs, []); await ctx.close();
 
-    // 아이폰 음성 인식 버그 재현: 첫 시도는 바로 끝남, 이후엔 '확정' 없이 결과만 줌, 인식기는 하나만 만들어야 함
+    // 아이폰 음성 인식 버그 재현: 첫 시도는 바로 끝남 / 같은 인식기를 다시 쓰면 바로 끝남 / '확정' 없음
+    // / stop 뒤 onend가 안 옴 / 다음 세션 결과에 이전 문장이 앞에 붙음
     const ctx2 = await b.newContext({ ...devices['iPhone 15 Pro'] });
     await ctx2.addInitScript(() => {
-      window.__srMade = 0; window.__srStarts = 0;
+      window.__srMade = 0; window.__srStarts = 0; let prev = '';
       class FakeSR {
-        constructor() { window.__srMade++; this.running = false; }
+        constructor() { window.__srMade++; this.running = false; this.used = false; }
         start() {
           if (this.running) throw new DOMException('already started', 'InvalidStateError');
-          this.running = true; const n = ++window.__srStarts;
+          const reused = this.used; this.used = true; this.running = true; const n = ++window.__srStarts;
           setTimeout(() => {
-            if (n === 1) { this.running = false; this.onend && this.onend(); return; }          // iOS: 바로 끝나버림
+            if (n === 1 || reused) { this.running = false; this.onend && this.onend(); return; }   // 바로 끝나버림
             this.onaudiostart && this.onaudiostart();
-            const say = n === 2 ? '분유 100 먹었어' : '대변 봤어';
-            this.onresult && this.onresult({ results: [Object.assign([{ transcript: say }], { isFinal: false })] });   // 확정 표시 없음
+            const say = n === 2 ? '분유 100 먹었어' : n === 3 ? '대변 봤어' : '목욕했어';
+            this.onresult && this.onresult({ results: [Object.assign([{ transcript: prev + say }], { isFinal: false })] });
+            prev += say;
           }, 50);
         }
-        stop() { if (!this.running) return; this.running = false; setTimeout(() => this.onend && this.onend(), 20); }
-        abort() { this.stop(); }
+        stop() { if (!this.running) return; this.running = false; if (window.__srStarts === 3) return; setTimeout(() => this.onend && this.onend(), 20); }   // 3번째는 onend 없음
+        abort() { this.running = false; }
       }
       window.webkitSpeechRecognition = FakeSR; window.SpeechRecognition = FakeSR;
     });
     const vp = await ctx2.newPage(); await vp.goto(url);
-    await vp.click('#micBtn'); await vp.waitForFunction(() => !document.getElementById('confirm').hidden, null, { timeout: 5000 });
-    assert.match(await vp.innerText('#confirmList'), /분유 100ml/); await vp.click('#confirmYes'); ok('아이폰 음성: 바로 끝나면 자동 재시도 + 확정 없는 결과 사용');
-    await vp.click('#micBtn'); await vp.waitForFunction(() => !document.getElementById('confirm').hidden, null, { timeout: 5000 });
-    assert.match(await vp.innerText('#confirmList'), /대변/);
-    assert.equal(await vp.evaluate(() => window.__srMade), 1); ok('아이폰 음성: 두 번째도 동작, 인식기 재사용');
+    const said = async (re, not) => { await vp.click('#micBtn'); await vp.waitForFunction(() => !document.getElementById('confirm').hidden, null, { timeout: 6000 }); const t = await vp.innerText('#confirmList'); assert.match(t, re); if (not) assert.doesNotMatch(t, not); await vp.click('#confirmYes'); };
+    await said(/분유 100ml/); ok('아이폰 음성: 바로 끝나면 자동 재시도 + 확정 없는 결과 사용');
+    await said(/대변/, /분유/); ok('아이폰 음성: 두 번째도 동작, 이전 문장 잘라냄');
+    await said(/목욕/); assert.equal(await vp.evaluate(() => document.getElementById('micBtn').classList.contains('on')), false);
+    assert.ok(await vp.evaluate(() => window.__srMade) >= 3); ok('아이폰 음성: 종료 신호가 없어도 세 번째 동작, 매번 새 인식기');
     await ctx2.close();
     console.log(n + ' e2e checks passed');
   } catch (e) { console.error(e); process.exitCode = 1; }

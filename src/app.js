@@ -553,47 +553,60 @@
     }).join('');
     $('confirmYes').disabled = !ok.length; $('confirm').hidden = false;
   }
-  // 음성 인식: 인식기 하나를 재사용(iOS에서 매번 새로 만들면 두 번째부터 바로 끝나는 문제),
-  // iOS는 연속 듣기로 켜고 1.5초 조용하면 종료, 시작하자마자 끝나면 1회 자동 재시도
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, recog = null, listening = false, sess = null, voiceFails = 0;
+  // 음성 인식 (아이폰 대응)
+  // - 누를 때마다 새 인식기를 만들고 이전 것은 이벤트를 끊고 abort: 이전 세션이 마이크를 붙잡아 두 번째가 안 되는 문제
+  // - stop 뒤 onend가 안 오는 iOS 버그 → 1.2초 감시 후 강제 종료(버튼이 '듣는 중'에 갇히지 않게)
+  // - iOS는 연속 듣기 + 1.5초 조용하면 종료, 이전 세션 문장이 앞에 붙어 오면 잘라냄
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, recog = null, listening = false, sess = null, voiceFails = 0, lastHeard = '';
   function setMic(on) { listening = on; $('micBtn').classList.toggle('on', on); $('micBtn').setAttribute('aria-pressed', on); $('micLabel').textContent = on ? '듣는 중… (눌러서 끝내기)' : '눌러서 말하기'; }
   function voiceTip(msg, live) { $('transcript').textContent = msg; $('transcript').classList.toggle('live', !!live); }
-  function stopVoice() { try { if (recog) recog.stop(); } catch (e) {} }
-  function initRecog() {
-    recog = new SR(); recog.lang = 'ko-KR'; recog.interimResults = true; recog.maxAlternatives = 1;
-    recog.onaudiostart = function () { if (sess) sess.audio = true; };
-    recog.onresult = function (e) {
-      if (!sess) return;
-      var s2 = '', fin = '';
-      for (var i = 0; i < e.results.length; i++) { s2 += e.results[i][0].transcript; if (e.results[i].isFinal) fin = s2; }
-      if (fin) sess.final = fin; sess.last = s2; voiceTip(s2, true);
-      if (IOS) { clearTimeout(sess.quiet); sess.quiet = setTimeout(stopVoice, 1500); }
-    };
-    recog.onerror = function (e) { if (sess) sess.err = e.error; };
-    recog.onend = finishVoice;
+  function killRecog(r) { if (!r) return; r.onaudiostart = r.onresult = r.onerror = r.onend = r.onstart = null; try { r.abort(); } catch (e) {} }
+  function stopVoice() {
+    var s0 = sess; if (!s0) { setMic(false); return; }
+    try { s0.r.stop(); } catch (e) {}
+    clearTimeout(s0.dog); s0.dog = setTimeout(function () { if (sess === s0) { s0.log += 'x'; finishVoice(s0); } }, 1200);
   }
+  function newRecog() {
+    var r = new SR(); r.lang = 'ko-KR'; r.interimResults = true; r.maxAlternatives = 1; r.continuous = IOS;
+    r.onstart = function () { if (sess && sess.r === r) sess.log += 's'; };
+    r.onaudiostart = function () { if (sess && sess.r === r) { sess.audio = true; sess.log += 'a'; } };
+    r.onresult = function (e) {
+      var s0 = sess; if (!s0 || s0.r !== r) return;
+      var all = '', fin = '';
+      for (var i = 0; i < e.results.length; i++) { all += e.results[i][0].transcript; if (e.results[i].isFinal) fin = all; }
+      if (s0.log.slice(-1) !== 'r') s0.log += 'r';
+      if (fin) s0.final = fin; s0.last = all; voiceTip(clean(all), true);
+      if (IOS) { clearTimeout(s0.quiet); s0.quiet = setTimeout(stopVoice, 1500); }
+    };
+    r.onerror = function (e) { if (sess && sess.r === r) { sess.err = e.error; sess.log += 'e'; } };
+    r.onend = function () { if (sess && sess.r === r) { sess.log += 'n'; finishVoice(sess); } };
+    return r;
+  }
+  function clean(t) { t = (t || '').trim(); if (lastHeard && t.indexOf(lastHeard) === 0 && t.length > lastHeard.length) t = t.slice(lastHeard.length).trim(); return t; }
   function startVoice(retry) {
     if (!SR) {
       toast(IOS ? '여기선 음성 인식이 안 돼요. 입력칸을 누르고 키보드의 🎤 받아쓰기로 말해 주세요.' : '이 브라우저는 음성 인식을 지원하지 않아요. 직접 입력해 주세요.');
       $('textInput').focus(); return;
     }
-    if (!recog) initRecog();
-    recog.continuous = IOS;
-    sess = { final: '', last: '', err: null, audio: false, t0: Date.now(), retry: !!retry };
-    sess.max = setTimeout(stopVoice, 15000);
-    try { recog.start(); setMic(true); voiceTip('말씀하세요…'); $('confirm').hidden = true; }
-    catch (e) {   // 이전 세션이 아직 살아 있음 → 정리 후 한 번 더
-      clearTimeout(sess.max); sess = null; setMic(false);
-      try { recog.abort(); } catch (x) {}
-      if (!retry) setTimeout(function () { startVoice(true); }, 350); else voiceTip('마이크를 한 번 더 눌러 주세요.');
+    if (sess) { var old = sess; sess = null; clearTimeout(old.max); clearTimeout(old.quiet); clearTimeout(old.dog); }
+    killRecog(recog);
+    var s0 = sess = { final: '', last: '', err: null, audio: false, t0: Date.now(), retry: !!retry, log: '' };
+    try { s0.r = recog = newRecog(); recog.start(); }
+    catch (e) {
+      killRecog(recog); recog = null; sess = null; setMic(false);
+      voiceTip('마이크를 시작하지 못했어요. 한 번 더 눌러 주세요. (' + (e.name || e) + ')'); return;
     }
+    s0.max = setTimeout(stopVoice, 15000);
+    setMic(true); voiceTip('말씀하세요…'); $('confirm').hidden = true;
   }
-  function finishVoice() {
-    var s0 = sess; sess = null; setMic(false); if (!s0) return;
-    clearTimeout(s0.max); clearTimeout(s0.quiet);
-    var txt = (s0.final || s0.last).trim();
-    if (txt) { voiceFails = 0; $('dictBtn').classList.remove('pulse'); handleText(txt); return; }
-    if (!s0.retry && !s0.err && Date.now() - s0.t0 < 1500) { setTimeout(function () { startVoice(true); }, 250); return; }
+  function finishVoice(s0) {
+    if (!s0 || sess !== s0) return;
+    sess = null; setMic(false);
+    clearTimeout(s0.max); clearTimeout(s0.quiet); clearTimeout(s0.dog);
+    var r = s0.r; setTimeout(function () { if (recog === r) { killRecog(r); recog = null; } }, 0);
+    var raw = (s0.final || s0.last).trim(), txt = clean(raw);
+    if (txt) { lastHeard = raw; voiceFails = 0; $('dictBtn').classList.remove('pulse'); handleText(txt); return; }
+    if (!s0.retry && !s0.err && Date.now() - s0.t0 < 1500) { setTimeout(function () { startVoice(true); }, 300); return; }
     if (s0.err === 'aborted') { voiceTip('다시 눌러 말해 주세요.'); return; }
     voiceFails++;
     var why = {
@@ -602,13 +615,14 @@
       'network': '음성 인식은 인터넷 연결이 필요해요.',
       'audio-capture': '마이크를 쓸 수 없어요. 통화 중이거나 다른 앱이 마이크를 쓰는지 확인해 주세요.'
     }[s0.err];
-    voiceTip(why || '잘 듣지 못했어요. 버튼을 누르고 “띵” 소리 뒤 또박또박 말해 주세요.' + (s0.err ? ' (' + s0.err + ')' : '') +
-      (voiceFails >= 2 ? ' 계속 안 되면 아래 ⌨️🎤 키보드 받아쓰기를 써 보세요.' : ''));
+    var code = ' [' + (s0.log || '-') + ' ' + ((Date.now() - s0.t0) / 1000).toFixed(1) + 's' + (s0.err ? ' ' + s0.err : '') + ']';
+    voiceTip((why || '잘 듣지 못했어요. 버튼을 누르고 “띵” 소리 뒤 또박또박 말해 주세요.') +
+      (voiceFails >= 2 ? ' 계속 안 되면 아래 ⌨️🎤 키보드 받아쓰기를 써 보세요.' : '') + code);
     if (voiceFails >= 2 || why) $('dictBtn').classList.add('pulse');
   }
   $('micBtn').onclick = function () { if (listening) stopVoice(); else startVoice(false); };
   $('dictBtn').onclick = function () { $('textInput').focus(); voiceTip('키보드의 🎤 버튼을 누르고 말한 뒤 ‘기록’을 누르세요.'); };
-  document.addEventListener('visibilitychange', function () { if (document.hidden && listening) { try { recog.abort(); } catch (e) {} } });
+  document.addEventListener('visibilitychange', function () { if (document.hidden && sess) { var s0 = sess; s0.err = 'aborted'; killRecog(s0.r); finishVoice(s0); } });
   if (!SR && IOS) $('textInput').placeholder = '여기를 누르고 키보드 🎤로 말해도 돼요';
   $('textForm').onsubmit = function (e) { e.preventDefault(); var v = $('textInput').value.trim(); if (v) { $('textInput').value = ''; $('transcript').textContent = v; handleText(v); } };
   $('confirmYes').onclick = function () { commit(pending); pending = []; $('confirm').hidden = true; $('transcript').classList.remove('live'); $('transcript').textContent = '또 기록할 게 있나요?'; };
