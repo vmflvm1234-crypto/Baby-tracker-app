@@ -113,3 +113,16 @@ header{padding-top:max(14px,env(safe-area-inset-top))}
 input,select,textarea{font-size:16px}  /* iOS 입력 시 자동 확대 방지 */
 button,.item,#grid button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 #importDlg .row{flex-wrap:wrap}
+/* ---- v1.2 ---- */
+#tabs button span{font-size:10px;white-space:nowrap}
+#dictBtn{margin-top:10px}
+#dictBtn.pulse{border-color:var(--pri);color:var(--pri-d);font-weight:700;animation:pulse 1.2s 3}
+#tab-info h3{font-size:15px;margin:12px 0 4px}
+ul.tips{margin:4px 0;padding-left:20px}ul.tips li{margin:4px 0;font-size:15px;line-height:1.55}
+.danger{border:2px solid #fecaca}.danger h2{color:var(--bad)}
+details{margin-top:10px}summary{cursor:pointer;color:var(--pri-d);font-weight:600;padding:6px 0}
+details.sub{margin:4px 0 4px 8px}details.sub summary{color:var(--ink);font-weight:500}
+a.link{display:block;padding:9px 0;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none}
+a.link small{display:block;color:var(--sub);font-size:12px}a.link span{font-size:15px}
+#siriStatus.warn{color:var(--bad)}
+#settings input[type=url]{display:block;width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}

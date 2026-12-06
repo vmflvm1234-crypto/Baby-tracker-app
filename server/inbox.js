@@ -1,0 +1,87 @@
+/* Siri 수신함 (Google Apps Script 웹 앱)
+   - 단축어가 POST로 받아 적은 문장을 보내면 시트에 한 줄 저장하고, Siri가 읽어줄 확인 문장을 돌려줍니다.
+   - 앱은 GET으로 새 문장을 가져가서 기록으로 만듭니다.
+   설치 방법은 docs/SIRI.md 참고. 아래 SECRET만 바꾸면 됩니다. */
+
+// ▼▼▼ 아무도 모르는 긴 문자열로 바꾸세요 (앱 설정과 단축어에 같은 값을 넣습니다) ▼▼▼
+var SECRET = 'CHANGE-ME';
+// ▲▲▲
+
+var SHEET_NAME = 'inbox';
+// 최신 육아 소식 검색어 (Google 뉴스)
+var NEWS_TOPICS = [['육아', '육아'], ['건강', '영유아 건강'], ['정책', '부모급여 OR 육아휴직 OR 아동수당'], ['접종', '영유아 예방접종']];
+var MAX_RETURN = 300;
+
+function inboxCore(sheet, now, newId, fetchNews) {
+  function rows() { var n = sheet.getLastRow(); return n < 2 ? [] : sheet.getRange(2, 1, n - 1, 5).getValues(); }
+  return {
+    post: function (body) {
+      if (!body || body.key !== SECRET || SECRET === 'CHANGE-ME') return { ok: false, error: 'key', say: '비밀 키가 맞지 않아요. 단축어 설정을 확인해 주세요.' };
+      var text = String(body.text || '').trim().slice(0, 500);
+      if (!text) return { ok: false, error: 'empty', say: '아무 말도 듣지 못했어요.' };
+      var who = String(body.who || '').slice(0, 40), id = newId();
+      sheet.appendRow([id, now.toISOString(), who, text, '']);
+      var say;
+      try {
+        var res = BabyParser.parseMany(text, now), ok = res.filter(function (r) { return r.ok; });
+        say = ok.length === res.length
+          ? ok.map(BabyParser.describe).join(', ') + ', 기록했어요.'
+          : '"' + text + '" 라고 받아 적었어요. 앱에서 확인해 주세요.';
+      } catch (e) { say = '받아 적었어요.'; }
+      return { ok: true, id: id, say: say };
+    },
+    list: function (q) {
+      if (!q || q.key !== SECRET || SECRET === 'CHANGE-ME') return { ok: false, error: 'key' };
+      if (q.action === 'news') return { ok: true, topics: fetchNews ? fetchNews() : [] };
+      if (q.action === 'ping') return { ok: true, pong: true };
+      var all = rows(), since = Math.max(0, parseInt(q.since, 10) || 0);
+      var items = all.slice(since).slice(-MAX_RETURN).map(function (r) {
+        return { id: String(r[0]), at: r[1] instanceof Date ? r[1].toISOString() : String(r[1]), who: String(r[2]), text: String(r[3]) };
+      });
+      return { ok: true, items: items, cursor: all.length };
+    }
+  };
+}
+
+/* ---- Apps Script 진입점 ---- */
+function getSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(SHEET_NAME);
+  if (!sh) { sh = ss.insertSheet(SHEET_NAME); sh.appendRow(['id', 'at', 'who', 'text', 'memo']); }
+  return sh;
+}
+function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function doPost(e) {
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var body = {};
+    try { body = JSON.parse(e.postData.contents); } catch (x) { body = e.parameter || {}; }
+    return json_(inboxCore(getSheet_(), new Date(), function () { return Utilities.getUuid(); }).post(body));
+  } finally { lock.releaseLock(); }
+}
+function doGet(e) { return json_(inboxCore(getSheet_(), new Date(), null, news_).list(e.parameter)); }
+
+// Google 뉴스 RSS를 가져와 주제별 최신 기사 목록으로 (1시간 캐시)
+function parseRss(xml, limit) {
+  var items = [], re = /<item>([\s\S]*?)<\/item>/g, m;
+  function tag(s, t) { var x = s.match(new RegExp('<' + t + '[^>]*>([\\s\\S]*?)<\\/' + t + '>')); return x ? x[1].replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim() : ''; }
+  while ((m = re.exec(xml)) && items.length < (limit || 8)) {
+    var title = tag(m[1], 'title'), src = tag(m[1], 'source');
+    if (src && title.slice(-src.length - 3) === ' - ' + src) title = title.slice(0, -src.length - 3);
+    items.push({ title: title, link: tag(m[1], 'link'), date: tag(m[1], 'pubDate'), source: src });
+  }
+  return items;
+}
+function news_() {
+  var cache = CacheService.getScriptCache(), hit = cache.get('news');
+  if (hit) return JSON.parse(hit);
+  var out = NEWS_TOPICS.map(function (t) {
+    try {
+      var url = 'https://news.google.com/rss/search?q=' + encodeURIComponent(t[1] + ' when:14d') + '&hl=ko&gl=KR&ceid=KR:ko';
+      return { topic: t[0], items: parseRss(UrlFetchApp.fetch(url, { muteHttpExceptions: true }).getContentText(), 8) };
+    } catch (e) { return { topic: t[0], items: [] }; }
+  });
+  try { cache.put('news', JSON.stringify(out), 3600); } catch (e) {}
+  return out;
+}
+
+if (typeof module === 'object' && module.exports) module.exports = { inboxCore: inboxCore, parseRss: parseRss, setSecret: function (s) { SECRET = s; } };

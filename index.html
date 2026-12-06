@@ -22,7 +22,7 @@
   <button id="menuBtn" aria-label="설정">⚙︎</button>
 </header>
 
-<main>
+<main id="main">
   <!-- ===== 홈 ===== -->
   <div id="tab-home" class="tab">
     <section id="installTip" class="tip" hidden>
@@ -37,6 +37,7 @@
 
     <section id="voice">
       <button id="micBtn" aria-label="음성으로 기록하기" aria-pressed="false"><span class="mic">🎤</span><span id="micLabel">눌러서 말하기</span></button>
+      <div><button type="button" id="dictBtn" class="ghost small">⌨️🎤 키보드 받아쓰기</button></div>
       <p id="transcript" aria-live="polite">예) “분유 120 먹었어”, “30분 전에 대변 봤어”, “잠들었어”</p>
       <form id="textForm" autocomplete="off">
         <input id="textInput" type="text" placeholder="또는 직접 입력해서 기록" aria-label="직접 입력">
@@ -76,6 +77,9 @@
     <p class="hint">질병관리청 표준예방접종일정을 요약한 것이에요(만 6세까지). 접종 간격·제품에 따라 달라질 수 있으니 <a href="https://nip.kdca.go.kr" target="_blank" rel="noopener">예방접종도우미(nip.kdca.go.kr)</a>와 소아과에서 꼭 확인하세요.</p>
   </div>
 
+  <!-- ===== 육아정보 ===== -->
+  <div id="tab-info" class="tab" hidden></div>
+
   <!-- ===== 통계 ===== -->
   <div id="tab-stats" class="tab" hidden>
     <section><h2>수유량 (ml · 최근 7일)</h2><div id="chFeed"></div></section>
@@ -100,6 +104,7 @@
   <button data-tab="stats">📊<span>통계</span></button>
   <button data-tab="growth">📏<span>성장</span></button>
   <button data-tab="vax">💉<span>접종</span></button>
+  <button data-tab="info">📚<span>육아정보</span></button>
 </nav>
 
 <!-- 기록 추가/수정 시트 -->
@@ -127,6 +132,11 @@
   <label>생일 <input id="birthInput" type="date"></label>
   <label>성별 <select id="sexInput"><option value="">선택 안 함</option><option value="m">남아</option><option value="f">여아</option></select></label>
   <label class="check"><input id="autoSave" type="checkbox"> 음성 입력 확인 없이 바로 저장</label>
+  <h2 style="margin-top:14px">🎙 Siri 수신함</h2>
+  <p class="hint">“시리야, 아기 기록” → 잠금 화면에서 말로 기록. 설정 방법은 <a href="https://github.com/vmflvm1234-crypto/Baby-tracker-app/blob/claude/pensive-feynman-ip6dge/docs/SIRI.md" target="_blank" rel="noopener">Siri 연결 안내</a>를 보세요.</p>
+  <label>웹 앱 주소 <input id="siriUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
+  <label>비밀 키 <input id="siriKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <div class="row" style="justify-content:space-between;align-items:center"><span id="siriStatus" class="hint"></span><button type="button" id="siriTest" class="ghost">연결 확인</button></div>
   <h2 style="margin-top:14px">수유 알림</h2>
   <label class="check"><input id="frOn" type="checkbox"> 수유 시간이 되면 알려주기</label>
   <label>간격 <select id="frMode"><option value="auto">자동 (최근 수유 간격 평균)</option><option value="fixed">직접 지정</option></select></label>
@@ -136,7 +146,7 @@
   <div class="row"><button type="button" id="exportBtn" class="ghost">CSV</button><button type="button" id="backupBtn" class="ghost">백업 보내기</button><label class="filebtn ghost">불러오기<input id="restoreFile" type="file" accept=".json,application/json" hidden></label></div>
   <p id="backupHint" class="hint"></p>
   <div class="row"><button type="button" id="delBabyBtn" class="danger">이 아기 삭제</button><button value="close">닫기</button></div>
-  <p class="hint">기록은 이 기기의 브라우저에만 저장돼요. 기기를 바꿀 땐 백업 후 복원하세요.<br>말로 기록하는 육아일기 v1.1.0</p>
+  <p class="hint">기록은 이 기기의 브라우저에만 저장돼요. 기기를 바꿀 땐 백업 후 복원하세요.<br>말로 기록하는 육아일기 v1.2.0</p>
 </form></dialog>
 
 <dialog id="vaxDlg"><form method="dialog">
@@ -162,6 +172,7 @@
 <script src="src/parser.js"></script>
 <script src="src/who.js"></script>
 <script src="src/vaccines.js"></script>
+<script src="src/info.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

@@ -1,0 +1,27 @@
+const assert = require('assert');
+global.BabyParser = require('../src/parser.js');
+const { inboxCore, setSecret } = require('../server/inbox.js');
+function fakeSheet() { const rows = [['id', 'at', 'who', 'text', 'memo']]; return { rows, getLastRow: () => rows.length, appendRow: r => rows.push(r), getRange: (r, c, n) => ({ getValues: () => rows.slice(r - 1, r - 1 + n) }) }; }
+const sh = fakeSheet(); let k = 0; const now = new Date(2026, 11, 6, 15, 0);
+let core = inboxCore(sh, now, () => 'id' + (++k));
+assert.equal(core.post({ key: 'CHANGE-ME', text: '분유' }).ok, false, '기본 키로는 거부');
+setSecret('s3cret');
+assert.equal(core.post({ key: 'nope', text: '분유' }).error, 'key');
+let r = core.post({ key: 's3cret', text: '분유 120 먹었어', who: '아빠 iPhone' });
+assert.ok(r.ok); assert.equal(r.say, '분유 120ml, 기록했어요.');
+r = core.post({ key: 's3cret', text: '분유 먹고 대변 봤어' }); assert.equal(r.say, '분유, 대변, 기록했어요.');
+r = core.post({ key: 's3cret', text: '날씨 좋다' }); assert.ok(r.ok); assert.match(r.say, /받아 적었어요/);
+assert.equal(core.post({ key: 's3cret', text: '  ' }).error, 'empty');
+let l = core.list({ key: 's3cret' }); assert.equal(l.items.length, 3); assert.equal(l.cursor, 3); assert.equal(l.items[0].who, '아빠 iPhone');
+l = core.list({ key: 's3cret', since: 2 }); assert.equal(l.items.length, 1); assert.equal(l.items[0].text, '날씨 좋다');
+assert.equal(core.list({ key: 'x' }).ok, false);
+console.log('inbox tests passed');
+const { parseRss } = require('../server/inbox.js');
+const xml = `<rss><channel><item><title><![CDATA[영아 수면 가이드 개정 - 연합뉴스]]></title><link>https://news.example/a</link><pubDate>Sat, 05 Dec 2026 01:00:00 GMT</pubDate><source url="x">연합뉴스</source></item><item><title>부모급여 &amp; 아동수당 - KBS</title><link>https://news.example/b</link><source>KBS</source></item></channel></rss>`;
+const it = parseRss(xml, 5);
+assert.equal(it.length, 2); assert.equal(it[0].title, '영아 수면 가이드 개정'); assert.equal(it[0].source, '연합뉴스'); assert.equal(it[1].title, '부모급여 & 아동수당');
+core = inboxCore(sh, now, null, () => [{ topic: '육아', items: it }]);
+assert.equal(core.list({ key: 's3cret', action: 'news' }).topics[0].items.length, 2);
+assert.equal(core.list({ key: 'bad', action: 'news' }).ok, false);
+assert.ok(core.list({ key: 's3cret', action: 'ping' }).pong);
+console.log('news tests passed');

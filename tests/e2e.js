@@ -101,6 +101,45 @@ server.listen(0, async () => {
     await p.emulateMedia({ colorScheme: 'dark' }); await p.click('[data-tab=home]');
     if (SHOTS) await p.screenshot({ path: SHOTS + '/dark.png' });
     assert.deepEqual(errs, []); ok('콘솔 에러 없음');
+    // Siri 수신함: 가짜 Google Apps Script 응답
+    const GS = 'https://script.google.com/macros/s/TEST/exec';
+    const inboxItems = [
+      { id: 'a1', at: new Date(Date.now() - 20 * 60000).toISOString(), who: '아빠 iPhone', text: '분유 140 먹었어' },
+      { id: 'a2', at: new Date(Date.now() - 10 * 60000).toISOString(), who: '엄마 iPhone', text: '하늘이 대변 봤어' },
+      { id: 'a3', at: new Date().toISOString(), who: '아빠 iPhone', text: '음 그러니까' }
+    ];
+    let gets = 0;
+    await p.route(GS + '**', route => {
+      const q = new URL(route.request().url()).searchParams; gets++;
+      if (q.get('key') !== 'k3y') return route.fulfill({ json: { ok: false, error: 'key' } });
+      if (q.get('action') === 'ping') return route.fulfill({ json: { ok: true, pong: true } });
+      if (q.get('action') === 'news') return route.fulfill({ json: { ok: true, topics: [{ topic: '육아', items: [{ title: '영아 수면 안전 수칙', link: 'https://news.example/x', date: new Date().toUTCString(), source: '테스트일보' }] }] } });
+      const since = +q.get('since') || 0; return route.fulfill({ json: { ok: true, items: inboxItems.slice(since), cursor: inboxItems.length } });
+    });
+    await p.click('[data-tab=home]');
+    const cnt0 = await p.evaluate(() => JSON.parse(localStorage.getItem('baby-tracker:v2')).records.length);
+    await p.click('#menuBtn'); await p.fill('#siriUrl', GS); await p.fill('#siriKey', 'wrong'); await p.click('#siriTest');
+    await p.waitForFunction(() => /비밀 키/.test(document.getElementById('siriStatus').textContent)); ok('Siri 수신함: 잘못된 키 안내');
+    await p.fill('#siriKey', 'k3y'); await p.click('#siriTest');
+    await p.waitForFunction(() => /연결됨/.test(document.getElementById('siriStatus').textContent));
+    await p.click('#settings button[value=close]'); await p.waitForTimeout(300);
+    const st = await p.evaluate(() => JSON.parse(localStorage.getItem('baby-tracker:v2')));
+    assert.equal(st.records.length, cnt0 + 3, 'Siri 3건(1건은 확인 필요 메모)');
+    assert.ok(st.records.some(r => r.via && /아빠/.test(r.via) && r.type === 'feed' && r.amount === 140));
+    assert.ok(st.records.some(r => r.type === 'diaper' && r.kind === 'poop'));
+    assert.ok(st.records.some(r => r.type === 'memo' && /확인 필요/.test(r.note)));
+    const feedAt = st.records.find(r => r.via && r.type === 'feed').time; assert.ok(Math.abs(new Date(feedAt) - new Date(inboxItems[0].at)) < 60000, '말한 시각 기준');
+    ok('Siri 수신함: 받아 적은 문장 → 기록 (말한 시각·누가 말했는지)');
+    await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForTimeout(300);
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('baby-tracker:v2')).records.length), cnt0 + 3); ok('Siri 수신함: 다시 가져와도 중복 없음');
+    assert.match(await p.innerText('#timeline'), /🎙 Siri · 아빠 iPhone/); ok('Siri 출처 표시');
+
+    await p.click('[data-tab=info]');
+    assert.match(await p.innerText('#tab-info'), /지금 시기: 4~5개월/); assert.match(await p.innerText('#tab-info'), /바로 병원/);
+    await p.waitForFunction(() => /영아 수면 안전 수칙/.test(document.getElementById('news').textContent)); ok('육아정보 탭: 월령 가이드 · 위험 신호 · 최신 소식');
+    if (SHOTS) await p.screenshot({ path: SHOTS + '/info.png', fullPage: true });
+    await p.click('[data-tab=home]');
+
     // 아이폰 15 Pro 화면 + Safari(홈 화면 추가 전): 설치 안내 표시
     const { devices } = require('playwright');
     const ctx = await b.newContext({ ...devices['iPhone 15 Pro'] }); const ip = await ctx.newPage();
@@ -109,6 +148,35 @@ server.listen(0, async () => {
     if (SHOTS) await ip.screenshot({ path: SHOTS + '/iphone.png' });
     await ip.click('#installClose'); await ip.reload(); assert.ok(!(await ip.isVisible('#installTip'))); ok('아이폰: 안내 닫기 기억');
     assert.deepEqual(ierrs, []); await ctx.close();
+
+    // 아이폰 음성 인식 버그 재현: 첫 시도는 바로 끝남, 이후엔 '확정' 없이 결과만 줌, 인식기는 하나만 만들어야 함
+    const ctx2 = await b.newContext({ ...devices['iPhone 15 Pro'] });
+    await ctx2.addInitScript(() => {
+      window.__srMade = 0; window.__srStarts = 0;
+      class FakeSR {
+        constructor() { window.__srMade++; this.running = false; }
+        start() {
+          if (this.running) throw new DOMException('already started', 'InvalidStateError');
+          this.running = true; const n = ++window.__srStarts;
+          setTimeout(() => {
+            if (n === 1) { this.running = false; this.onend && this.onend(); return; }          // iOS: 바로 끝나버림
+            this.onaudiostart && this.onaudiostart();
+            const say = n === 2 ? '분유 100 먹었어' : '대변 봤어';
+            this.onresult && this.onresult({ results: [Object.assign([{ transcript: say }], { isFinal: false })] });   // 확정 표시 없음
+          }, 50);
+        }
+        stop() { if (!this.running) return; this.running = false; setTimeout(() => this.onend && this.onend(), 20); }
+        abort() { this.stop(); }
+      }
+      window.webkitSpeechRecognition = FakeSR; window.SpeechRecognition = FakeSR;
+    });
+    const vp = await ctx2.newPage(); await vp.goto(url);
+    await vp.click('#micBtn'); await vp.waitForFunction(() => !document.getElementById('confirm').hidden, null, { timeout: 5000 });
+    assert.match(await vp.innerText('#confirmList'), /분유 100ml/); await vp.click('#confirmYes'); ok('아이폰 음성: 바로 끝나면 자동 재시도 + 확정 없는 결과 사용');
+    await vp.click('#micBtn'); await vp.waitForFunction(() => !document.getElementById('confirm').hidden, null, { timeout: 5000 });
+    assert.match(await vp.innerText('#confirmList'), /대변/);
+    assert.equal(await vp.evaluate(() => window.__srMade), 1); ok('아이폰 음성: 두 번째도 동작, 인식기 재사용');
+    await ctx2.close();
     console.log(n + ' e2e checks passed');
   } catch (e) { console.error(e); process.exitCode = 1; }
   finally { await b.close(); server.close(); }
