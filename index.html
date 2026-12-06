@@ -6,7 +6,11 @@
 <meta name="theme-color" content="#fff7ed">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="육아기록">
+<meta name="description" content="말로 기록하는 육아일기: 음성으로 수유·수면·기저귀를 기록하고 성장·예방접종을 관리하세요.">
 <title>말로 기록하는 육아일기</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -56,6 +60,14 @@
     </section>
   </div>
 
+  <!-- ===== 접종 ===== -->
+  <div id="tab-vax" class="tab" hidden>
+    <p id="vaxNote" class="hint"></p>
+    <section><div id="vaxSum"></div></section>
+    <section><div id="vaxList"></div></section>
+    <p class="hint">질병관리청 표준예방접종일정을 요약한 것이에요(만 6세까지). 접종 간격·제품에 따라 달라질 수 있으니 <a href="https://nip.kdca.go.kr" target="_blank" rel="noopener">예방접종도우미(nip.kdca.go.kr)</a>와 소아과에서 꼭 확인하세요.</p>
+  </div>
+
   <!-- ===== 통계 ===== -->
   <div id="tab-stats" class="tab" hidden>
     <section><h2>수유량 (ml · 최근 7일)</h2><div id="chFeed"></div></section>
@@ -79,6 +91,7 @@
   <button data-tab="home" class="on">🏠<span>기록</span></button>
   <button data-tab="stats">📊<span>통계</span></button>
   <button data-tab="growth">📏<span>성장</span></button>
+  <button data-tab="vax">💉<span>접종</span></button>
 </nav>
 
 <!-- 기록 추가/수정 시트 -->
@@ -113,13 +126,27 @@
   <div class="row"><button type="button" id="permBtn" class="ghost">알림 권한 허용</button></div>
   <p class="hint">앱이 열려 있거나 백그라운드에 있을 때 알려 드려요. 앱을 완전히 닫았을 때의 푸시 알림은 서버가 필요해서 나중에 추가할 예정이에요.</p>
   <div class="row"><button type="button" id="exportBtn" class="ghost">CSV</button><button type="button" id="backupBtn" class="ghost">백업(JSON)</button><label class="filebtn ghost">복원<input id="restoreFile" type="file" accept="application/json" hidden></label></div>
+  <p id="backupHint" class="hint"></p>
   <div class="row"><button type="button" id="delBabyBtn" class="danger">이 아기 삭제</button><button value="close">닫기</button></div>
-  <p class="hint">기록은 이 기기의 브라우저에만 저장돼요. 기기를 바꿀 땐 백업 후 복원하세요.</p>
+  <p class="hint">기록은 이 기기의 브라우저에만 저장돼요. 기기를 바꿀 땐 백업 후 복원하세요.<br>말로 기록하는 육아일기 v1.0.0</p>
+</form></dialog>
+
+<dialog id="vaxDlg"><form method="dialog">
+  <h2 id="vaxDlgTitle"></h2>
+  <label>접종한 날짜 <input id="vaxDate" type="date" required></label>
+  <label class="check"><input id="vaxRec" type="checkbox" checked> 기록 목록에도 남기기</label>
+  <div class="row"><button value="no" class="ghost">취소</button><button value="ok">접종 완료</button></div>
+</form></dialog>
+
+<dialog id="ask"><form method="dialog">
+  <p id="askMsg"></p>
+  <div class="row"><button value="no" class="ghost">취소</button><button value="ok" id="askOk" class="danger">확인</button></div>
 </form></dialog>
 
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="src/parser.js"></script>
 <script src="src/who.js"></script>
+<script src="src/vaccines.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

@@ -36,3 +36,17 @@ t('알림 예약', () => { const r = P.parse('4시간 뒤에 해열제 알려줘
 t('알림 예약 분', () => { const r = P.parse('30분 후에 기저귀 확인 알려줘', now); assert.equal(Math.round((new Date(r.time) - now) / 60000), 30); assert.equal(r.note, '기저귀 확인'); });
 t('알림 예약 한 시간 반', () => { assert.equal(Math.round((new Date(P.parse('한 시간 반 뒤 수유 알림', now).time) - now) / 60000), 90); });
 console.log('reminder tests passed');
+t('단위 없는 양', () => { assert.equal(P.parse('분유 120', now).amount, 120); assert.equal(P.parse('분유 백 먹었어', now).amount, 100); assert.equal(P.parse('새벽 3시에 분유 160 먹었어', now).amount, 160); });
+t('시간 숫자는 양 아님', () => { assert.equal(P.parse('3시에 분유 먹었어', now).amount, undefined); assert.equal(P.parse('10분 전에 분유 먹었어', now).amount, undefined); });
+t('유축 수유', () => { const r = P.parse('젖병으로 유축한 거 80 먹었어', now); assert.equal(r.type, 'feed'); assert.equal(r.method, 'pumped'); assert.equal(r.amount, 80); });
+t('양쪽', () => { assert.equal(P.parse('모유 양쪽 20분', now).side, 'both'); });
+t('배변 색', () => { const r = P.parse('배변 했어 초록색', now); assert.equal(r.kind, 'poop'); assert.equal(r.note, '초록색'); });
+t('낮잠 분', () => { const r = P.parse('낮잠 40분', now); assert.equal(r.type, 'sleep'); assert.equal(r.minutes, 40); });
+t('한 시간 반 잤어', () => { assert.equal(P.parse('한 시간 반 잤어', now).minutes, 90); });
+t('해열제 용량', () => { assert.equal(P.parse('해열제 3ml 먹였어', now).note, '해열제 3ml'); });
+t('이유식 메뉴', () => { const r = P.parse('이유식 쌀미음 50g 먹었어', now); assert.equal(r.note, '쌀미음'); assert.equal(P.describe(r), '이유식 쌀미음 50g'); });
+t('모유 시간은 양 아님', () => { assert.equal(P.parse('모유 15분 먹었어', now).amount, undefined); });
+console.log('robustness tests passed');
+t('시각의 분은 수유 시간 아님', () => { const r = P.parse('오후 2시 40분에 분유 140 먹였어', now); assert.equal(r.minutes, undefined); assert.equal(r.amount, 140); });
+t('잤어 → 시작 시각 역산', () => { const r = P.parse('2시간 잤어', now); assert.equal(mins(r), 120); assert.equal(r.minutes, 120); });
+console.log('time tests passed');

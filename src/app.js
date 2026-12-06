@@ -37,7 +37,20 @@
   function dur(m) { m = Math.round(m); return m >= 60 ? Math.floor(m / 60) + '시간 ' + (m % 60 ? (m % 60) + '분' : '') : m + '분'; }
   function ago(ms) { var m = Math.floor(ms / 60000); if (m < 1) return '방금'; return dur(m).trim() + ' 전'; }
   function clock(ms) { var s = Math.floor(ms / 1000); return pad(Math.floor(s / 3600)) + ':' + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60); }
-  function toast(msg) { var t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(function () { t.classList.remove('show'); }, 2400); }
+  function toast(msg, undo, label) {
+    var t = $('toast'); t.innerHTML = ''; var sp = document.createElement('span'); sp.textContent = msg; t.appendChild(sp);
+    if (undo) { var b = document.createElement('button'); b.type = 'button'; b.textContent = label || '실행취소'; b.onclick = function () { undo(); t.classList.remove('show'); }; t.appendChild(b); }
+    t.classList.toggle('act', !!undo); t.classList.add('show'); clearTimeout(toast.h);
+    toast.h = setTimeout(function () { t.classList.remove('show'); }, undo ? 5000 : 2400);
+  }
+  // 브라우저 confirm 대신 쓰는 확인 창 (임베드/설치 환경에서도 동작)
+  function ask(msg, okLabel) {
+    return new Promise(function (res) {
+      $('askMsg').textContent = msg; $('askOk').textContent = okLabel || '확인';
+      var d = $('ask'); d.returnValue = '';
+      d.onclose = function () { res(d.returnValue === 'ok'); }; d.showModal();
+    });
+  }
   function dayLabel(d) {
     var diff = Math.round((startOfDay(new Date()) - startOfDay(d)) / 864e5);
     return (diff === 0 ? '오늘 · ' : diff === 1 ? '어제 · ' : '') + (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
@@ -60,16 +73,32 @@
     if (name === 'sleep') return addRecord({ type: 'sleep', time: start, minutes: min });
     return addRecord({ type: 'feed', method: 'breast', side: name, time: start, minutes: min });
   }
-  function commit(recs) {
-    var msgs = [];
-    recs.forEach(function (r) {
-      if (r.type === 'reminder') { data.reminders.push({ id: uid(), babyId: baby().id, time: r.time, note: r.note, fired: false }); msgs.push('⏰ ' + fmtTime(r.time) + ' ' + r.note + ' 알림 예약'); }
-      else if (r.type === 'sleep_start') { startTimer('sleep', r.time); msgs.push('수면 타이머 시작'); }
-      else if (r.type === 'sleep_end') {
-        if (stopTimer('sleep', r.time)) msgs.push('수면 기록 저장'); else msgs.push('진행 중인 수면이 없어요');
-      } else { addRecord(r); msgs.push(BabyParser.describe(r)); }
+  function finishTimer(name) {
+    var start = myTimers()[name], r = stopTimer(name); if (!r) return; save(); render();
+    toast(BabyParser.describe(r) + ' 저장됨', function () {   // 실수로 멈춘 경우: 기록 삭제 + 타이머 복구
+      data.records = data.records.filter(function (x) { return x.id !== r.id; }); myTimers()[name] = start; save(); render();
     });
-    save(); render(); toast(msgs.join(' · '));
+  }
+  function commit(recs) {
+    var msgs = [], added = [], remIds = [], timerStarted = false;
+    recs.forEach(function (r) {
+      if (r.type === 'reminder') { var rm = { id: uid(), babyId: baby().id, time: r.time, note: r.note, fired: false }; data.reminders.push(rm); remIds.push(rm.id); msgs.push('⏰ ' + fmtTime(r.time) + ' ' + r.note + ' 알림 예약'); }
+      else if (r.type === 'sleep_start') {
+        if (myTimers().sleep) msgs.push('이미 수면 중이에요 (' + fmtTime(myTimers().sleep) + '부터)');
+        else { startTimer('sleep', r.time); timerStarted = true; msgs.push('수면 타이머 시작'); }
+      } else if (r.type === 'sleep_end') {
+        var sr = stopTimer('sleep', r.time);
+        if (sr) { added.push(sr.id); msgs.push(BabyParser.describe(sr) + ' 저장'); } else msgs.push('진행 중인 수면이 없어요');
+      } else { added.push(addRecord(r).id); msgs.push(BabyParser.describe(r)); }
+    });
+    save(); render();
+    var undoable = added.length || remIds.length || timerStarted;
+    toast(msgs.join(' · '), undoable ? function () {
+      data.records = data.records.filter(function (x) { return added.indexOf(x.id) < 0; });
+      data.reminders = data.reminders.filter(function (x) { return remIds.indexOf(x.id) < 0; });
+      if (timerStarted) delete myTimers().sleep;
+      save(); render(); toast('되돌렸어요');
+    } : null);
   }
 
   // ---------- 렌더 ----------
@@ -86,7 +115,7 @@
     $('since').innerHTML =
       '<div><b>' + (feed ? ago(now - new Date(feed.time)) : '-') + '</b><span>마지막 수유</span></div>' +
       '<div><b>' + (dia ? ago(now - new Date(dia.time)) : '-') + '</b><span>마지막 기저귀</span></div>' +
-      '<div><b>' + sleepTxt + '</b><span>' + (t.sleep ? '' : '깬 지') + '</span></div>' + nextFeedHtml(baby());
+      '<div><b>' + sleepTxt + '</b><span>' + (t.sleep ? '' : '깬 지') + '</span></div>' + nextFeedHtml(baby()) + nextVaxHtml(baby());
   }
 
   // ---------- 수유 간격 예측 / 알림 ----------
@@ -105,10 +134,15 @@
     var left = n.at - Date.now(), when = left > 0 ? fmtTime(new Date(n.at).toISOString()) + ' (' + dur(left / 60000).trim() + ' 후)' : '지금 (' + dur(-left / 60000).trim() + ' 지남)';
     return '<div class="next">🍼 다음 수유 예상 <b>' + when + '</b><small>' + (n.auto ? '최근 평균 ' : '설정 ') + dur(n.gap / 60000).trim() + ' 간격' + (data.feedRemind.on ? ' · 알림 켜짐' : '') + '</small></div>';
   }
+  function nextVaxHtml(b) {
+    var v = nextVax(b); if (!v || v.status === 'soon' && v.start - Date.now() > 14 * 864e5) return '';
+    var txt = v.status === 'late' ? '접종 시기가 지났어요' : v.status === 'due' ? fmtDate(v.end) + '까지' : fmtDate(v.start) + '부터';
+    return '<div class="next vaxnext" role="button" tabindex="0" data-goto="vax">💉 ' + esc(v.name) + ' ' + esc(v.dose) + ' <b>' + txt + '</b><small>탭하면 접종 일정을 볼 수 있어요</small></div>';
+  }
   var alerts = [];
   function notify(title, body) {
     alerts.push({ title: title, body: body, at: Date.now() }); renderAlerts();
-    try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+    try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([200, 100, 200]); } catch (e) {}
     if (window.Notification && Notification.permission === 'granted') {
       var opt = { body: body, icon: 'icon.svg', tag: title + body };
       if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
@@ -149,7 +183,8 @@
     var t = myTimers(), names = Object.keys(t);
     $('timers').hidden = !names.length;
     $('timers').innerHTML = names.map(function (n) {
-      return '<div class="timer"><div class="t"><small>' + TIMER_LABEL[n] + ' · ' + fmtTime(t[n]) + ' 시작</small><b data-timer="' + n + '">' + clock(Date.now() - new Date(t[n])) + '</b></div>' +
+      var long = Date.now() - new Date(t[n]) > (n === 'sleep' ? 14 : 1.5) * 3600000;
+      return '<div class="timer' + (long ? ' long' : '') + '"><div class="t"><small>' + TIMER_LABEL[n] + ' · ' + dayLabel(new Date(t[n])).replace(/ · .*/, '') + ' ' + fmtTime(t[n]) + ' 시작' + (long ? ' · ⚠ 켜둔 채 잊으셨나요?' : '') + '</small><b data-timer="' + n + '">' + clock(Date.now() - new Date(t[n])) + '</b></div>' +
         '<button data-stop="' + n + '">중지·저장</button><button class="ghost" data-cancel="' + n + '">취소</button></div>';
     }).join('');
     ['sleep', 'left', 'right'].forEach(function (n) { var b = document.querySelector('#grid [data-act="timer:' + n + '"]'); if (b) b.classList.toggle('run', !!t[n]); });
@@ -166,15 +201,24 @@
     renderTimers();
   }
 
+  function sleepMinutesIn(date) {   // 자정을 넘긴 수면은 날짜별로 나눠서 합산
+    var a = startOfDay(date).getTime(), b = startOfDay(new Date(a + 36 * 3600000)).getTime(), sum = 0;
+    myRecs().forEach(function (r) {
+      if (r.type !== 'sleep') return;
+      var s0 = new Date(r.time).getTime(), s1 = endTime(r), o = Math.min(s1, b) - Math.max(s0, a);
+      if (o > 0) sum += o / 60000;
+    });
+    return Math.round(sum);
+  }
   function dayRecs(date) {
     var a = startOfDay(date).getTime(), b = a + 864e5;
     return myRecs().filter(function (r) { var t = new Date(r.time).getTime(); return t >= a && t < b; });
   }
-  function totals(list) {
-    var o = { feeds: 0, ml: 0, sleep: 0, pee: 0, poop: 0 };
+  function totals(list, date) {
+    var o = { feeds: 0, ml: 0, sleep: date ? sleepMinutesIn(date) : 0, pee: 0, poop: 0 };
     list.forEach(function (r) {
       if (r.type === 'feed') { o.feeds++; o.ml += r.amount || 0; }
-      if (r.type === 'sleep') o.sleep += r.minutes || 0;
+      if (r.type === 'sleep' && !date) o.sleep += r.minutes || 0;
       if (r.type === 'diaper') { if (r.kind !== 'poop') o.pee++; if (r.kind === 'poop' || r.kind === 'both') o.poop++; }
     });
     return o;
@@ -182,14 +226,14 @@
   function renderDay() {
     $('dLabel').textContent = dayLabel(viewDate);
     $('dNext').disabled = startOfDay(viewDate) >= startOfDay(new Date());
-    var list = dayRecs(viewDate).sort(function (a, b) { return new Date(b.time) - new Date(a.time); }), o = totals(list);
+    var list = dayRecs(viewDate).sort(function (a, b) { return new Date(b.time) - new Date(a.time); }), o = totals(list, viewDate);
     $('summary').innerHTML = '<div class="sumgrid">' +
       '<div><b>' + o.feeds + '회</b><span>수유' + (o.ml ? ' · ' + o.ml + 'ml' : '') + '</span></div>' +
       '<div><b>' + (o.sleep ? (o.sleep / 60).toFixed(1) + 'h' : '-') + '</b><span>수면</span></div>' +
       '<div><b>' + o.pee + '</b><span>소변</span></div><div><b>' + o.poop + '</b><span>대변</span></div></div>';
     $('timeline').innerHTML = list.length ? list.map(function (r) {
       var endTxt = r.type === 'sleep' ? ' ~ ' + fmtTime(new Date(endTime(r))) : '';
-      return '<div class="item" data-id="' + r.id + '"><span class="ic">' + (ICON[r.type] || '📝') + '</span><div class="tx">' + esc(BabyParser.describe(r)) +
+      return '<div class="item" role="button" tabindex="0" data-id="' + r.id + '"><span class="ic">' + (ICON[r.type] || '📝') + '</span><div class="tx">' + esc(BabyParser.describe(r)) +
         '<small>' + fmtTime(r.time) + endTxt + '</small></div><span class="chev">›</span></div>';
     }).join('') : '<p class="empty">이 날의 기록이 없어요.</p>';
   }
@@ -224,7 +268,7 @@
   function renderStats() {
     var days = [], labels = [], feed = [], sleep = [], dia = [], today = startOfDay(new Date());
     for (var i = 6; i >= 0; i--) {
-      var d = new Date(today.getTime() - i * 864e5), o = totals(dayRecs(d));
+      var d = new Date(today); d.setDate(d.getDate() - i); var o = totals(dayRecs(d), d);
       labels.push((d.getMonth() + 1) + '/' + d.getDate() + DOW[d.getDay()]); days.push(o);
       feed.push(o.ml); sleep.push(o.sleep / 60); dia.push(o.pee + o.poop);
     }
@@ -272,9 +316,36 @@
       $(c[0]).innerHTML = ok ? percentileChart(b, c[1], pts(c[1])) : lineChart(pts(c[1]), c[2]);
     });
   }
+  // ----- 예방접종 -----
+  function vaxDone(b) { data.vaccines = data.vaccines || {}; return data.vaccines[b.id] || (data.vaccines[b.id] = {}); }
+  var VAX_ST = { done: ['완료', 'ok'], late: ['지남', 'late'], due: ['접종 시기', 'due'], soon: ['예정', 'soon'] };
+  function fmtDate(d) { return (d.getFullYear() !== new Date().getFullYear() ? d.getFullYear() + '. ' : '') + (d.getMonth() + 1) + '/' + d.getDate(); }
+  function nextVax(b) {
+    if (!b.birth || !window.VACCINES) return null;
+    return VACCINES.schedule(b.birth, vaxDone(b)).filter(function (v) { return v.status !== 'done'; })[0] || null;
+  }
+  function renderVax() {
+    var b = baby();
+    if (!b.birth) { $('vaxNote').innerHTML = '설정(⚙︎)에서 <b>생일</b>을 입력하면 접종 일정을 계산해 드려요.'; $('vaxSum').innerHTML = ''; $('vaxList').innerHTML = ''; return; }
+    $('vaxNote').innerHTML = '';
+    var list = VACCINES.schedule(b.birth, vaxDone(b)), cnt = { done: 0, late: 0, due: 0, soon: 0 };
+    list.forEach(function (v) { cnt[v.status]++; });
+    $('vaxSum').innerHTML = (cnt.late ? '<div class="row" style="justify-content:space-between;align-items:center;margin:0 0 8px"><span class="hint">이미 맞은 접종이 있다면</span><button class="ghost small" id="vaxBulk">지난 접종 ' + cnt.late + '개 모두 완료로</button></div>' : '') + '<div class="sumgrid"><div><b>' + cnt.done + '</b><span>완료</span></div><div><b class="c-due">' + cnt.due + '</b><span>지금 시기</span></div><div><b class="c-late">' + cnt.late + '</b><span>지남</span></div><div><b>' + cnt.soon + '</b><span>예정</span></div></div>';
+    var html = '', group = '', RANK = { late: 0, due: 0, soon: 1, done: 2 };
+    list = list.slice().sort(function (x, y) { return RANK[x.status] - RANK[y.status] || x.start - y.start; });
+    list.forEach(function (v) {
+      var g = v.status === 'done' ? '완료' : v.status === 'soon' ? '앞으로' : '지금 챙길 접종';
+      if (g !== group) { html += '<div class="day">' + g + '</div>'; group = g; }
+      var st = VAX_ST[v.status];
+      html += '<div class="item vax"><span class="badge ' + st[1] + '">' + st[0] + '</span><div class="tx">' + esc(v.name) + ' <b>' + esc(v.dose) + '</b><small>' +
+        (v.doneAt ? v.doneAt.replace(/-/g, '.') + ' 접종' : fmtDate(v.start) + ' ~ ' + fmtDate(v.end)) + '</small></div>' +
+        '<button class="' + (v.doneAt ? 'ghost small' : 'small') + '" data-vax="' + v.id + '">' + (v.doneAt ? '취소' : '접종 완료') + '</button></div>';
+    });
+    $('vaxList').innerHTML = html;
+  }
   function render() {
     renderHeader(); renderSince(); renderGrid(); renderReminders(); renderAlerts();
-    if (tab === 'home') renderDay(); if (tab === 'stats') renderStats(); if (tab === 'growth') renderGrowth();
+    if (tab === 'home') renderDay(); if (tab === 'stats') renderStats(); if (tab === 'growth') renderGrowth(); if (tab === 'vax') renderVax();
   }
 
   // ---------- 기록 입력/수정 시트 ----------
@@ -305,7 +376,11 @@
   }
   $('sheetForm').onsubmit = function (e) {
     e.preventDefault();
-    var fd = new FormData($('sheetForm')), out = { type: editing.type, time: new Date(fd.get('_time')).toISOString(), raw: editing.rec ? editing.rec.raw : undefined };
+    var fd = new FormData($('sheetForm')), tm = new Date(fd.get('_time'));
+    if (isNaN(tm)) { toast('시각을 입력해 주세요'); return; }
+    if (editing.type !== 'reminder' && tm.getTime() > Date.now() + 5 * 60000) { toast('미래 시각으로는 기록할 수 없어요'); return; }
+    if (editing.type === 'reminder' && tm.getTime() <= Date.now()) { toast('알림 시각은 지금 이후여야 해요'); return; }
+    var out = { type: editing.type, time: tm.toISOString() }; if (editing.rec && editing.rec.raw) out.raw = editing.rec.raw;
     var ok = true;
     FIELDS[editing.type].forEach(function (f) {
       var v = (fd.get(f[0]) || '').toString().trim();
@@ -313,6 +388,8 @@
       out[f[0]] = f[2] === 'num' ? parseFloat(v) : v;
     });
     if (editing.type === 'growth' && !(out.weightKg || out.heightCm || out.headCm)) ok = false;
+    if (ok && editing.type === 'temp' && !(out.value >= 34 && out.value <= 43)) { toast('체온은 34~43℃ 사이로 입력해 주세요'); return; }
+    if (ok && out.weightKg > 40) { toast('몸무게(kg)를 확인해 주세요'); return; }
     if (!ok) { toast('필수 항목(*)을 입력해 주세요'); return; }
     if (editing.rec) { Object.keys(editing.rec).forEach(function (k) { if (['id', 'babyId'].indexOf(k) < 0) delete editing.rec[k]; }); Object.assign(editing.rec, out); save(); render(); toast('수정했어요'); }
     else commit([out]);
@@ -321,7 +398,8 @@
   $('sheetCancel').onclick = function () { $('sheet').close(); };
   $('sheetDel').onclick = function () {
     if (!editing.rec) return;
-    data.records = data.records.filter(function (r) { return r.id !== editing.rec.id; }); save(); render(); $('sheet').close(); toast('삭제했어요');
+    var gone = editing.rec; data.records = data.records.filter(function (r) { return r.id !== gone.id; }); save(); render(); $('sheet').close();
+    toast('삭제했어요', function () { data.records.push(gone); save(); render(); });
   };
 
   // ---------- 음성/텍스트 ----------
@@ -362,21 +440,57 @@
     else if (a[0] === 'quick') commit([{ type: 'diaper', kind: a[1], time: new Date().toISOString() }]);
     else if (a[0] === 'timer') {
       var t = myTimers();
-      if (t[a[1]]) { var r = stopTimer(a[1]); save(); render(); toast(BabyParser.describe(r) + ' 저장됨'); }
-      else { startTimer(a[1]); save(); render(); toast(TIMER_LABEL[a[1]].replace(/^\S+\s/, '') + ' 시작'); }
+      if (t[a[1]]) finishTimer(a[1]);
+      else {
+        var nm = a[1]; startTimer(nm); save(); render();
+        toast(TIMER_LABEL[nm].replace(/^\S+\s/, '') + ' 시작', function () { delete myTimers()[nm]; save(); render(); });
+      }
     }
   };
   $('timers').onclick = function (e) {
     var s = e.target.dataset.stop, c = e.target.dataset.cancel;
-    if (s) { var r = stopTimer(s); save(); render(); toast(BabyParser.describe(r) + ' 저장됨'); }
+    if (s) finishTimer(s);
     if (c) { delete myTimers()[c]; save(); render(); toast('타이머를 취소했어요'); }
   };
   $('timeline').onclick = function (e) {
     var it = e.target.closest('.item'); if (!it) return;
     var r = data.records.filter(function (x) { return x.id === it.dataset.id; })[0]; if (r) openSheet(r.type, r);
   };
-  $('dPrev').onclick = function () { viewDate = new Date(viewDate.getTime() - 864e5); renderDay(); };
-  $('dNext').onclick = function () { if (startOfDay(viewDate) < startOfDay(new Date())) { viewDate = new Date(viewDate.getTime() + 864e5); renderDay(); } };
+  $('timeline').onkeydown = function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('item')) { e.preventDefault(); e.target.click(); } };
+  function shiftDay(n) { var d = new Date(viewDate); d.setDate(d.getDate() + n); return startOfDay(d); }
+  $('dPrev').onclick = function () { viewDate = shiftDay(-1); renderDay(); };
+  $('dNext').onclick = function () { if (viewDate < startOfDay(new Date())) { viewDate = shiftDay(1); renderDay(); } };
+  $('dLabel').onclick = function () { viewDate = startOfDay(new Date()); renderDay(); };
+  var vaxEditing = null;
+  $('vaxList').onclick = function (e) {
+    var id = e.target.dataset.vax; if (!id) return;
+    var b = baby(), done = vaxDone(b), v = VACCINES.list.filter(function (x) { return x.id === id; })[0];
+    if (done[id]) {
+      var prev = done[id]; delete done[id]; save(); render();
+      toast(v.name + ' ' + v.dose + ' 완료 취소', function () { done[id] = prev; save(); render(); });
+      return;
+    }
+    vaxEditing = v; $('vaxDlgTitle').textContent = '💉 ' + v.name + ' ' + v.dose;
+    $('vaxDate').value = dayKey(new Date()); $('vaxDate').max = dayKey(new Date()); $('vaxDate').min = b.birth || ''; $('vaxRec').checked = true;
+    $('vaxDlg').showModal();
+  };
+  $('vaxDlg').addEventListener('close', function () {
+    if ($('vaxDlg').returnValue !== 'ok' || !vaxEditing) return;
+    var v = vaxEditing, b = baby(), done = vaxDone(b), dt = $('vaxDate').value || dayKey(new Date()), r = null;
+    done[v.id] = dt;
+    if ($('vaxRec').checked) { var t = new Date(dt + 'T12:00'); if (t > new Date()) t = new Date(); r = addRecord({ type: 'hospital', note: '예방접종 · ' + v.name + ' ' + v.dose, time: t.toISOString() }); }
+    save(); render();
+    toast(v.name + ' ' + v.dose + ' 완료', function () { delete done[v.id]; if (r) data.records = data.records.filter(function (x) { return x.id !== r.id; }); save(); render(); });
+  });
+  $('vaxSum').onclick = function (e) {
+    if (e.target.id !== 'vaxBulk') return;
+    var b = baby(), done = vaxDone(b), late = VACCINES.schedule(b.birth, done).filter(function (v) { return v.status === 'late'; });
+    ask('접종 시기가 지난 ' + late.length + '개를 모두 완료로 표시할까요? (날짜는 권장 시작일로 기록돼요)', '모두 완료').then(function (yes) {
+      if (!yes) return;
+      late.forEach(function (v) { done[v.id] = dayKey(v.start); }); save(); render();
+      toast(late.length + '개 완료로 표시', function () { late.forEach(function (v) { delete done[v.id]; }); save(); render(); });
+    });
+  };
   $('addGrowth').onclick = function () { openSheet('growth'); };
   $('addRem').onclick = function () { openSheet('reminder', null, { time: new Date(Date.now() + 3600000).toISOString() }); };
   $('reminders').onclick = function (e) { var id = e.target.dataset.rem; if (id) { data.reminders = data.reminders.filter(function (r) { return r.id !== id; }); save(); renderReminders(); toast('알림을 삭제했어요'); } };
@@ -386,9 +500,10 @@
     Notification.requestPermission().then(function (p) { updatePerm(); toast(p === 'granted' ? '알림이 허용됐어요' : '알림이 차단됐어요. 앱 안 배너로만 알려 드릴게요.'); }).catch(function () { toast('알림 권한을 요청할 수 없어요'); });
   };
   function updatePerm() { var p = window.Notification ? Notification.permission : 'unsupported'; $('permBtn').textContent = p === 'granted' ? '알림 허용됨 ✓' : p === 'denied' ? '알림 차단됨 (브라우저 설정에서 변경)' : p === 'unsupported' ? '시스템 알림 미지원' : '알림 권한 허용'; $('permBtn').disabled = p !== 'default'; }
+  $('since').onclick = function (e) { var g = e.target.closest('[data-goto]'); if (g) document.querySelector('#tabs [data-tab="' + g.dataset.goto + '"]').click(); };
   $('tabs').onclick = function (e) {
     var b = e.target.closest('button[data-tab]'); if (!b) return; tab = b.dataset.tab;
-    ['home', 'stats', 'growth'].forEach(function (t) { $('tab-' + t).hidden = t !== tab; });
+    ['home', 'stats', 'growth', 'vax'].forEach(function (t) { $('tab-' + t).hidden = t !== tab; });
     Array.prototype.forEach.call($('tabs').children, function (x) { x.classList.toggle('on', x === b); });
     render(); window.scrollTo(0, 0);
   };
@@ -407,22 +522,34 @@
     save(); render(); $('babies').close(); toast(n + ' 추가됨');
   };
   $('menuBtn').onclick = function () { var b = baby(); $('nameInput').value = b.name; $('birthInput').value = b.birth || ''; $('sexInput').value = b.sex || '';
-    $('frOn').checked = data.feedRemind.on; $('frMode').value = data.feedRemind.mode; $('frHours').value = data.feedRemind.hours; updatePerm(); $('autoSave').checked = !!data.autoSave; $('delBabyBtn').hidden = data.babies.length < 2; $('settings').showModal(); };
-  $('settings').addEventListener('close', function () { var b = baby(); b.name = $('nameInput').value.trim() || b.name; b.birth = $('birthInput').value; b.sex = $('sexInput').value;
+    $('frOn').checked = data.feedRemind.on; $('frMode').value = data.feedRemind.mode; $('frHours').value = data.feedRemind.hours; updatePerm(); updateBackupHint(); $('autoSave').checked = !!data.autoSave; $('delBabyBtn').hidden = data.babies.length < 2; $('settings').showModal(); };
+  var skipSettingsSave = false;
+  $('settings').addEventListener('close', function () { if (skipSettingsSave) { skipSettingsSave = false; return; } var b = baby(); b.name = $('nameInput').value.trim() || b.name; b.birth = $('birthInput').value; b.sex = $('sexInput').value;
     var h = parseFloat($('frHours').value); data.feedRemind = { on: $('frOn').checked, mode: $('frMode').value, hours: h >= 0.5 && h <= 12 ? h : 3 };
     if (data.feedRemind.on && window.Notification && Notification.permission === 'default') Notification.requestPermission().catch(function () {});
     data.autoSave = $('autoSave').checked; save(); render(); });
   $('delBabyBtn').onclick = function () {
-    var b = baby(); if (data.babies.length < 2 || !confirm(b.name + '의 모든 기록을 삭제할까요? 되돌릴 수 없어요.')) return;
-    data.records = data.records.filter(function (r) { return r.babyId !== b.id; }); delete data.timers[b.id];
-    data.babies = data.babies.filter(function (x) { return x.id !== b.id; }); data.current = data.babies[0].id; save(); render(); $('settings').close();
+    var b = baby(); if (data.babies.length < 2) return;
+    ask(b.name + '의 모든 기록을 삭제할까요? 되돌릴 수 없어요.', '삭제').then(function (yes) {
+      if (!yes) return;
+      data.records = data.records.filter(function (r) { return r.babyId !== b.id; });
+      data.reminders = data.reminders.filter(function (r) { return r.babyId !== b.id; });
+      delete data.timers[b.id]; if (data.vaccines) delete data.vaccines[b.id];
+      data.babies = data.babies.filter(function (x) { return x.id !== b.id; }); data.current = data.babies[0].id;
+      save(); render(); skipSettingsSave = true; $('settings').close(); toast(b.name + ' 삭제됨');
+    });
   };
+  function updateBackupHint() {
+    var lb = data.lastBackup, d = lb ? Math.floor((Date.now() - new Date(lb)) / 864e5) : null;
+    $('backupHint').textContent = lb ? '마지막 백업: ' + (d === 0 ? '오늘' : d + '일 전') : '아직 백업하지 않았어요';
+    $('backupHint').classList.toggle('warn', !lb || d >= 14);
+  }
   function download(name, text, type) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type })); a.download = name; a.click(); }
   $('exportBtn').onclick = function () {
     var rows = [['시간', '종류', '내용', '원문']].concat(myRecs().sort(function (a, b) { return new Date(b.time) - new Date(a.time); }).map(function (r) { return [r.time, TYPE_NAME[r.type] || r.type, BabyParser.describe(r), r.raw || '']; }));
     download('baby-records.csv', '﻿' + rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\n'), 'text/csv');
   };
-  $('backupBtn').onclick = function () { download('baby-backup-' + dayKey(new Date()) + '.json', JSON.stringify(data), 'application/json'); };
+  $('backupBtn').onclick = function () { data.lastBackup = new Date().toISOString(); save(); updateBackupHint(); download('baby-backup-' + dayKey(new Date()) + '.json', JSON.stringify(data), 'application/json'); };
   $('restoreFile').onchange = function (e) {
     var f = e.target.files[0]; if (!f) return;
     var fr = new FileReader();
@@ -430,8 +557,12 @@
       try {
         var d = JSON.parse(fr.result);
         if (!Array.isArray(d.babies) || !d.babies.length || !Array.isArray(d.records)) throw 0;
-        if (!confirm('현재 기록을 모두 지우고 백업(' + d.records.length + '건)으로 복원할까요?')) return;
-        d.current = d.current || d.babies[0].id; data = withDefaults(d); save(); render(); $('settings').close(); toast('복원했어요');
+        d.records = d.records.filter(function (r) { return r && r.type && !isNaN(new Date(r.time)); });
+        ask('현재 기록을 모두 지우고 백업(' + d.records.length + '건)으로 복원할까요?', '복원').then(function (yes) {
+          if (!yes) return;
+          if (!d.babies.some(function (b) { return b.id === d.current; })) d.current = d.babies[0].id;
+          data = withDefaults(d); save(); render(); skipSettingsSave = true; $('settings').close(); toast('복원했어요');
+        });
       } catch (x) { toast('올바른 백업 파일이 아니에요'); }
     };
     fr.readAsText(f); e.target.value = '';
@@ -442,8 +573,27 @@
     var t = myTimers();
     Object.keys(t).forEach(function (n) { var el = document.querySelector('[data-timer="' + n + '"]'); if (el) el.textContent = clock(Date.now() - new Date(t[n])); });
   }, 1000);
-  setInterval(function () { if (tab === 'home') { renderSince(); renderReminders(); } }, 30000);
+  var lastToday = dayKey(new Date());
+  setInterval(function () {
+    var td = dayKey(new Date());
+    if (td !== lastToday) { if (dayKey(viewDate) === lastToday) viewDate = startOfDay(new Date()); lastToday = td; render(); }   // 자정이 지나면 '오늘'로 이동
+    else if (tab === 'home') { renderSince(); renderReminders(); }
+  }, 30000);
   setInterval(checkAlarms, 15000); checkAlarms();
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { checkAlarms(); render(); } });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}   // 브라우저가 기록을 임의로 지우지 않도록 요청
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      function offer(w) {   // 새 버전이 준비되면 알려주고 탭하면 적용
+        if (!w || !navigator.serviceWorker.controller) return;
+        toast('새 버전이 있어요', function () { w.postMessage('skipWaiting'); }, '업데이트');
+      }
+      offer(reg.waiting);
+      reg.addEventListener('updatefound', function () { var w = reg.installing; w.addEventListener('statechange', function () { if (w.state === 'installed') offer(w); }); });
+    }).catch(function () {});
+    var reloaded = false, hadController = !!navigator.serviceWorker.controller;   // 첫 설치 때는 새로고침하지 않음
+    navigator.serviceWorker.addEventListener('controllerchange', function () { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+  }
+  // 홈 화면 바로가기(음성으로 기록)로 열었을 때 마이크 버튼 강조
+  if (/[?&]voice=1/.test(location.search)) { $('micBtn').scrollIntoView({ block: 'center' }); $('micBtn').focus(); $('micBtn').classList.add('hint-pulse'); }
 })();

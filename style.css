@@ -81,3 +81,28 @@ dialog select{display:block;width:100%;font:inherit;padding:10px 12px;border-rad
 #settings input[type=number]{display:block;width:100%;font:inherit;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
 dialog{max-height:90vh;overflow:auto}
 #growthNote:empty{display:none}
+/* ---- v4 ---- */
+#tabs button{font-size:18px}
+#toast{display:flex;align-items:center;gap:12px}
+#toast.act{pointer-events:auto}
+#toast button{background:transparent;color:#fdba74;padding:2px 4px;min-height:30px;font-weight:700}
+.timer.long{outline:2px solid var(--bad)}
+.badge{font-size:11px;padding:3px 8px;border-radius:10px;white-space:nowrap;font-weight:700}
+.badge.ok{background:#dcfce7;color:#166534}.badge.late{background:#fee2e2;color:#991b1b}.badge.due{background:#ffedd5;color:#9a3412}.badge.soon{background:var(--bg);color:var(--sub)}
+.item.vax{cursor:default}.item.vax b{font-weight:600;color:var(--sub);font-size:14px}
+.c-due{color:var(--pri-d)}.c-late{color:var(--bad)}
+.vaxnext{cursor:pointer}
+#backupHint.warn{color:var(--bad)}
+#ask p{margin:4px 0 12px}
+.item:focus-visible,button:focus-visible,.vaxnext:focus-visible{outline:3px solid var(--pri);outline-offset:2px}
+#dLabel{cursor:pointer}
+a{color:var(--pri-d)}
+@media (prefers-reduced-motion:reduce){#micBtn.on{animation:none}#toast{transition:none}}
+#micBtn.hint-pulse{animation:pulse 1.2s 3}
+#toast{max-width:min(92vw,420px)}
+#toast button{white-space:nowrap;flex:none}
+#vaxDlg label{display:block;margin:10px 0}#vaxDlg .check{display:flex;gap:8px;align-items:center}
+#vaxDlg input[type=date]{display:block;width:100%;font:inherit;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px;margin-top:2px}
+#toast span{flex:1 1 auto;min-width:0}
+#toast{width:max-content;word-break:keep-all}
+body{word-break:keep-all}
