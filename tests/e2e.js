@@ -213,7 +213,7 @@ server.listen(0, async () => {
       let pageOk = 0;
       class FakeSR {
         start() { this.running = true; setTimeout(() => {
-          if (pageOk >= 1) { this.running = false; this.onerror && this.onerror({ error: 'no-speech' }); this.onend && this.onend(); return; }
+          if (pageOk >= 1) { this.onaudiostart && this.onaudiostart(); return; }   // 마이크는 켜졌는데 글자가 안 옴(멈춤)
           this.onaudiostart && this.onaudiostart(); pageOk++;
           this.onresult && this.onresult({ results: [Object.assign([{ transcript: '분유 80 먹었어' }], { isFinal: true })] });
         }, 50); }
@@ -225,10 +225,10 @@ server.listen(0, async () => {
     const wp = await ctx3.newPage(); await wp.goto(url);
     const say3 = async () => { await wp.click('#micBtn'); await wp.waitForFunction(() => !document.getElementById('confirm').hidden, null, { timeout: 6000 }); await wp.click('#confirmYes'); };
     await say3();
-    await Promise.all([wp.waitForNavigation({ timeout: 6000 }), wp.click('#micBtn')]);
+    await Promise.all([wp.waitForNavigation({ timeout: 12000 }), wp.click('#micBtn')]);
     assert.match(await wp.innerText('#transcript'), /다시 눌러/);
     await say3(); assert.equal(await wp.evaluate(() => JSON.parse(localStorage.getItem('baby-tracker:v2')).records.filter(r => r.type === 'feed').length), 2);
-    ok('아이폰 음성: 두 번째에 소리를 못 받으면 새로고침해서 다시 준비');
+    ok('아이폰 음성: 두 번째에 글자가 안 오고 멈추면 6초 뒤 새로고침해서 다시 준비');
     await ctx3.close();
     console.log(n + ' e2e checks passed');
   } catch (e) { console.error(e); process.exitCode = 1; }

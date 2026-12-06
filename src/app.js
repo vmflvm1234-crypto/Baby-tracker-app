@@ -567,7 +567,7 @@
     clearTimeout(s0.dog); s0.dog = setTimeout(function () { if (sess === s0) { s0.log += 'x'; finishVoice(s0); } }, 1200);
   }
   function newRecog() {
-    var r = new SR(); r.lang = 'ko-KR'; r.interimResults = true; r.maxAlternatives = 1; r.continuous = IOS;
+    var r = new SR(); r.lang = 'ko-KR'; r.interimResults = true; r.maxAlternatives = 1; r.continuous = IOS && voiceMode() !== 'single';
     r.onstart = function () { if (sess && sess.r === r) sess.log += 's'; };
     r.onaudiostart = function () { if (sess && sess.r === r) { sess.audio = true; sess.log += 'a'; } };
     r.onresult = function (e) {
@@ -575,6 +575,7 @@
       var all = '', fin = '';
       for (var i = 0; i < e.results.length; i++) { all += e.results[i][0].transcript; if (e.results[i].isFinal) fin = all; }
       if (s0.log.slice(-1) !== 'r') s0.log += 'r';
+      clearTimeout(s0.stall);
       if (fin) s0.final = fin; s0.last = all; voiceTip(clean(all), true);
       if (IOS) { clearTimeout(s0.quiet); s0.quiet = setTimeout(stopVoice, 1500); }
     };
@@ -582,13 +583,15 @@
     r.onend = function () { if (sess && sess.r === r) { sess.log += 'n'; finishVoice(sess); } };
     return r;
   }
+  function voiceMode() { try { return localStorage.getItem('baby-voice-mode') || ''; } catch (e) { return ''; } }
+  function flipVoiceMode() { try { localStorage.setItem('baby-voice-mode', voiceMode() === 'single' ? 'cont' : 'single'); } catch (e) {} }
   function clean(t) { t = (t || '').trim(); if (lastHeard && t.indexOf(lastHeard) === 0 && t.length > lastHeard.length) t = t.slice(lastHeard.length).trim(); return t; }
   function startVoice(retry) {
     if (!SR) {
       toast(IOS ? '여기선 음성 인식이 안 돼요. 입력칸을 누르고 키보드의 🎤 받아쓰기로 말해 주세요.' : '이 브라우저는 음성 인식을 지원하지 않아요. 직접 입력해 주세요.');
       $('textInput').focus(); return;
     }
-    if (sess) { var old = sess; sess = null; clearTimeout(old.max); clearTimeout(old.quiet); clearTimeout(old.dog); }
+    if (sess) { var old = sess; sess = null; clearTimeout(old.max); clearTimeout(old.quiet); clearTimeout(old.dog); clearTimeout(old.stall); }
     killRecog(recog);
     var s0 = sess = { final: '', last: '', err: null, audio: false, t0: Date.now(), retry: !!retry, log: '' };
     try { s0.r = recog = newRecog(); recog.start(); }
@@ -597,12 +600,14 @@
       voiceTip('마이크를 시작하지 못했어요. 한 번 더 눌러 주세요. (' + (e.name || e) + ')'); return;
     }
     s0.max = setTimeout(stopVoice, 15000);
+    // 마이크는 켜졌는데 글자가 하나도 안 오는 아이폰 멈춤 → 6초 뒤 멈춘 것으로 보고 정리
+    s0.stall = setTimeout(function () { if (sess === s0 && !s0.last) { s0.err = 'stall'; s0.log += 'z'; killRecog(s0.r); finishVoice(s0); } }, IOS ? 6000 : 9000);
     setMic(true); voiceTip('말씀하세요…'); $('confirm').hidden = true;
   }
   function finishVoice(s0) {
     if (!s0 || sess !== s0) return;
     sess = null; setMic(false);
-    clearTimeout(s0.max); clearTimeout(s0.quiet); clearTimeout(s0.dog);
+    clearTimeout(s0.max); clearTimeout(s0.quiet); clearTimeout(s0.dog); clearTimeout(s0.stall);
     var r = s0.r; setTimeout(function () { if (recog === r) { killRecog(r); recog = null; } }, 0);
     var raw = (s0.final || s0.last).trim(), txt = clean(raw);
     if (txt) { lastHeard = raw; voiceOk++; voiceFails = 0; $('dictBtn').classList.remove('pulse'); handleText(txt); return; }
@@ -621,8 +626,9 @@
       'network': '음성 인식은 인터넷 연결이 필요해요.',
       'audio-capture': '마이크를 쓸 수 없어요. 통화 중이거나 다른 앱이 마이크를 쓰는지 확인해 주세요.'
     }[s0.err];
-    if (reloadedFor) code += ' R';
-    voiceTip((why || '잘 듣지 못했어요. 버튼을 누르고 “띵” 소리 뒤 또박또박 말해 주세요.') +
+    code = code.replace(']', ' ' + (voiceMode() === 'single' ? '1' : 'C') + (reloadedFor ? ' R' : '') + ']');
+    if (IOS && reloadedFor && voiceOk === 0 && ['not-allowed', 'service-not-allowed', 'network', 'aborted'].indexOf(s0.err) < 0) flipVoiceMode();   // 다음엔 다른 듣기 방식으로
+    voiceTip((why || (s0.err === 'stall' ? '말소리가 글자로 바뀌지 않았어요. 다시 눌러 말해 주세요.' : '잘 듣지 못했어요. 버튼을 누르고 “띵” 소리 뒤 또박또박 말해 주세요.')) +
       (voiceFails >= 2 ? ' 계속 안 되면 아래 ⌨️🎤 키보드 받아쓰기를 써 보세요.' : '') + code);
     if (voiceFails >= 2 || why) $('dictBtn').classList.add('pulse');
   }
