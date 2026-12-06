@@ -1,0 +1,1 @@
+{"name":"baby-tracker-app","version":"1.0.0","private":true,"scripts":{"test":"node tests/parser.test.js","start":"python3 -m http.server 8080"}}

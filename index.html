@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#fff7ed">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>말로 기록하는 육아일기</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>🍼 <span id="babyName">아기</span> 육아기록</h1>
+  <button id="menuBtn" aria-label="설정">⚙︎</button>
+</header>
+
+<main>
+  <section id="summary" aria-label="오늘 요약"></section>
+
+  <section id="voice">
+    <button id="micBtn" aria-label="음성으로 기록하기" aria-pressed="false">
+      <span class="mic">🎤</span>
+      <span id="micLabel">눌러서 말하기</span>
+    </button>
+    <p id="transcript" aria-live="polite">예) “분유 120 먹었어”, “30분 전에 대변 봤어”, “잠들었어”</p>
+    <form id="textForm" autocomplete="off">
+      <input id="textInput" type="text" placeholder="또는 직접 입력해서 기록" aria-label="직접 입력">
+      <button type="submit">기록</button>
+    </form>
+    <div id="quick"></div>
+  </section>
+
+  <section id="confirm" hidden>
+    <h2>이렇게 기록할까요?</h2>
+    <ul id="confirmList"></ul>
+    <div class="row">
+      <button id="confirmNo" class="ghost">취소</button>
+      <button id="confirmYes">저장</button>
+    </div>
+  </section>
+
+  <section id="timeline" aria-label="기록 목록"></section>
+</main>
+
+<dialog id="settings">
+  <form method="dialog">
+    <h2>설정</h2>
+    <label>아기 이름 <input id="nameInput" type="text" maxlength="10"></label>
+    <label class="check"><input id="autoSave" type="checkbox"> 확인 없이 바로 저장</label>
+    <div class="row">
+      <button type="button" id="exportBtn" class="ghost">CSV 내보내기</button>
+      <button type="button" id="clearBtn" class="danger">전체 삭제</button>
+    </div>
+    <div class="row"><button value="close">닫기</button></div>
+    <p class="hint">기록은 이 기기의 브라우저에만 저장돼요.</p>
+  </form>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="src/parser.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

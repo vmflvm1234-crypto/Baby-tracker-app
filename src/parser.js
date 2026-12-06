@@ -1,0 +1,150 @@
+/* 한국어 육아 음성 문장 → 기록 객체 파서 (브라우저/Node 공용) */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.BabyParser = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var KO_NUM = { 영: 0, 공: 0, 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9 };
+
+  // "백이십" → 120, "이백오십" → 250 (분유량 위주의 간단한 한자어 수사)
+  function sinoToNumber(s) {
+    var total = 0, cur = 0, found = false;
+    for (var i = 0; i < s.length; i++) {
+      var c = s[i];
+      if (c in KO_NUM) { cur = KO_NUM[c]; found = true; }
+      else if (c === '십') { total += (cur || 1) * 10; cur = 0; found = true; }
+      else if (c === '백') { total += (cur || 1) * 100; cur = 0; found = true; }
+      else return null;
+    }
+    return found ? total + cur : null;
+  }
+
+  var NATIVE_HOUR = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 열한: 11, 열두: 12 };
+
+  function normalize(text) {
+    var t = String(text).trim().replace(/\s+/g, ' ');
+    // 한자어 수사 → 숫자 (ml/밀리/cc/도/분 앞)
+    t = t.replace(/([영공일이삼사오육칠팔구십백]+)\s*(?=ml|밀리|미리|cc|씨씨|도\b|분|킬로|kg|그램|g\b)/gi, function (m, s) {
+      var n = sinoToNumber(s); return n === null ? m : String(n) + ' ';
+    });
+    return t;
+  }
+
+  function parseTime(t, now) {
+    var d = new Date(now.getTime()), matched = false, m;
+
+    if ((m = t.match(/(\d+(?:\.\d+)?)\s*시간\s*(?:(\d+)\s*분\s*)?전/))) {
+      d = new Date(now.getTime() - (parseFloat(m[1]) * 60 + (m[2] ? +m[2] : 0)) * 60000); matched = true;
+    } else if ((m = t.match(/(\d+)\s*분\s*전/))) {
+      d = new Date(now.getTime() - (+m[1]) * 60000); matched = true;
+    } else if ((m = t.match(/(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*시간\s*(반\s*)?전/))) {
+      d = new Date(now.getTime() - (NATIVE_HOUR[m[1]] * 60 + (m[2] ? 30 : 0)) * 60000); matched = true;
+    } else if (/방금|지금|아까/.test(t)) {
+      matched = true;
+    }
+
+    // 절대 시각: 오전/오후/아침/저녁... N시 (M분|반)
+    if ((m = t.match(/(오전|오후|아침|낮|저녁|밤|새벽)?\s*(\d{1,2}|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|열한|열두)\s*시\s*(?:(\d{1,2})\s*분|(반))?(?!\s*간)/))) {
+      var h = /^\d+$/.test(m[2]) ? +m[2] : NATIVE_HOUR[m[2]];
+      var min = m[3] ? +m[3] : (m[4] ? 30 : 0), p = m[1];
+      if (h <= 24 && h !== undefined) {
+        if (p === '오후' || p === '저녁' || p === '밤') { if (h < 12) h += 12; }
+        else if (p === '오전' || p === '아침' || p === '새벽') { if (h === 12) h = 0; }
+        else if (!p && h <= 12) { // 접두어 없음: 미래가 되면 오후로 가정하지 않고 가장 가까운 과거로
+          var cand = new Date(now); cand.setHours(h % 12, min, 0, 0);
+          var cand2 = new Date(now); cand2.setHours((h % 12) + 12, min, 0, 0);
+          var best = cand <= now ? cand : null;
+          if (cand2 <= now && (!best || cand2 > best)) best = cand2;
+          d = best || new Date(cand.getTime() - 86400000); matched = true; h = null;
+        }
+        if (h !== null) { d = new Date(now); d.setHours(h, min, 0, 0); matched = true; }
+        if (/어제/.test(t)) d = new Date(d.getTime() - 86400000);
+        else if (d > now && !/내일/.test(t)) d = new Date(d.getTime() - 86400000);
+      }
+    }
+    return { date: d, matched: matched };
+  }
+
+  function parse(raw, now) {
+    now = now || new Date();
+    var text = normalize(raw);
+    if (!text) return { ok: false, error: '내용이 비었어요.' };
+    var time = parseTime(text, now);
+    var rec = { time: time.date.toISOString(), raw: String(raw).trim() };
+    var m;
+
+    // 수면 종료/시작
+    if (/(깼|일어났|기상)/.test(text)) {
+      rec.type = 'sleep_end';
+    } else if (/(잠들|잠 들|재웠|재우|자기 시작|낮잠|밤잠|잠자|잤|자요|자고)/.test(text)) {
+      rec.type = 'sleep';
+      if ((m = text.match(/(\d+(?:\.\d+)?)\s*시간\s*(?:(\d+)\s*분)?\s*(?:동안|정도|잤|잠)/))) {
+        rec.minutes = Math.round(parseFloat(m[1]) * 60 + (m[2] ? +m[2] : 0));
+      } else if ((m = text.match(/(\d+)\s*분\s*(?:동안|정도|잤|잠)/))) {
+        rec.minutes = +m[1];
+      } else rec.type = 'sleep_start';
+    } else if (/(대변|응가|똥|변을|큰 거|큰거)/.test(text)) {
+      rec.type = 'diaper'; rec.kind = 'poop';
+      if (/(묽|설사)/.test(text)) rec.note = '묽음';
+      else if (/(단단|딱딱|된)/.test(text)) rec.note = '단단함';
+    } else if (/(소변|쉬|오줌|기저귀|쉬야)/.test(text)) {
+      rec.type = 'diaper'; rec.kind = 'pee';
+    } else if (/(체온|열이?|열 )/.test(text) && /(\d{2}(?:\.\d)?)\s*도/.test(text)) {
+      rec.type = 'temp';
+      rec.value = parseFloat(text.match(/(\d{2}(?:\.\d)?)\s*도/)[1]);
+    } else if (/(몸무게|체중|키가?\s*\d|kg|킬로)/.test(text)) {
+      rec.type = 'growth';
+      if ((m = text.match(/(\d+(?:\.\d+)?)\s*(?:kg|킬로)/i))) rec.weightKg = parseFloat(m[1]);
+      if ((m = text.match(/키\s*(?:는|가)?\s*(\d+(?:\.\d+)?)/))) rec.heightCm = parseFloat(m[1]);
+    } else if (/(약|해열제|시럽|타이레놀|부루펜|비타민|유산균)/.test(text)) {
+      rec.type = 'medicine';
+      rec.note = (text.match(/(해열제|시럽|타이레놀|부루펜|비타민|유산균)/) || ['약'])[1];
+    } else if (/(이유식|죽|퓌레|밥)/.test(text)) {
+      rec.type = 'solid';
+      if ((m = text.match(/(\d+)\s*(?:ml|밀리|미리|cc|씨씨|그램|g\b)/i))) rec.amount = +m[1];
+    } else if (/(모유|젖|직수|수유|분유|먹|ml|밀리|미리|cc)/i.test(text)) {
+      rec.type = 'feed';
+      rec.method = /(모유|직수|젖)/.test(text) ? 'breast' : (/(유축)/.test(text) ? 'pumped' : 'formula');
+      if ((m = text.match(/(\d+)\s*(?:ml|밀리|미리|cc|씨씨)/i))) rec.amount = +m[1];
+      if ((m = text.match(/(\d+)\s*분\s*(?:동안|간|정도)?/)) && !/분\s*전/.test(text)) rec.minutes = +m[1];
+      if (rec.method === 'formula' && !rec.amount && !rec.minutes && !/분유/.test(text) && /(모유|직수)/.test(text)) rec.method = 'breast';
+    } else {
+      return { ok: false, error: '무슨 기록인지 모르겠어요: "' + String(raw).trim() + '"', time: rec.time };
+    }
+    rec.ok = true;
+    return rec;
+  }
+
+  // 한 문장에 여러 기록: "분유 120 먹고 대변 봤어" → 접속 어미 기준 분리
+  function parseMany(raw, now) {
+    var parts = String(raw).split(/(?:하고|먹고|보고|봤고|했고|재우고|잤고|[,，]|그리고|그리고는|랑)\s+/)
+      .map(function (s) { return s.trim(); }).filter(Boolean);
+    if (parts.length < 2) return [parse(raw, now)];
+    var whole = parse(raw, now), first = parse(parts[0], now);
+    // 분리 조각이 모두 인식될 때만 분리, 아니면 통째로
+    var out = parts.map(function (p) { return parse(p, now); });
+    if (out.every(function (r) { return r.ok; })) return out;
+    return [whole.ok ? whole : first];
+  }
+
+  function describe(r) {
+    if (!r.ok) return r.error;
+    switch (r.type) {
+      case 'feed':
+        var base = r.method === 'breast' ? '모유' : r.method === 'pumped' ? '유축 수유' : '분유';
+        return base + (r.amount ? ' ' + r.amount + 'ml' : '') + (r.minutes ? ' ' + r.minutes + '분' : '');
+      case 'solid': return '이유식' + (r.amount ? ' ' + r.amount : '');
+      case 'sleep': return '수면 ' + Math.floor(r.minutes / 60) + '시간 ' + (r.minutes % 60) + '분';
+      case 'sleep_start': return '잠들었어요';
+      case 'sleep_end': return '깼어요';
+      case 'diaper': return r.kind === 'poop' ? '대변' + (r.note ? ' (' + r.note + ')' : '') : '소변';
+      case 'temp': return '체온 ' + r.value + '℃';
+      case 'growth': return [r.weightKg && '몸무게 ' + r.weightKg + 'kg', r.heightCm && '키 ' + r.heightCm + 'cm'].filter(Boolean).join(' · ');
+      case 'medicine': return '투약 (' + r.note + ')';
+    }
+    return r.type;
+  }
+
+  return { parse: parse, parseMany: parseMany, describe: describe, normalize: normalize };
+});
