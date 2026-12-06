@@ -70,37 +70,69 @@
   // ---------- 기록 추가 ----------
   function addRecord(r) { r.id = uid(); r.babyId = baby().id; data.records.push(r); return r; }
   function startTimer(name, iso) { myTimers()[name] = iso || new Date().toISOString(); }
-  function stopTimer(name, endIso) {
+  function stopTimer(name, endIso, extra) {
     var t = myTimers(), start = t[name]; if (!start) return null;
     delete t[name];
     var end = endIso ? new Date(endIso) : new Date(), min = Math.max(1, Math.round((end - new Date(start)) / 60000));
     if (name === 'sleep') return addRecord({ type: 'sleep', time: start, minutes: min });
-    return addRecord({ type: 'feed', method: 'breast', side: name, time: start, minutes: min });
+    var r = name === 'formula' ? { type: 'feed', method: 'formula', time: start, minutes: min }
+      : name === 'breast' ? { type: 'feed', method: 'breast', time: start, minutes: min }
+      : { type: 'feed', method: 'breast', side: name, time: start, minutes: min };
+    if (extra && extra.amount) r.amount = extra.amount;
+    return addRecord(r);
   }
+  var FEED_TIMERS = ['left', 'right', 'breast', 'formula'];
+  // 시작/끝 기록(수면·수유)을 타이머로 처리. 결과: { msg, added:[id], started:[name], stopped:[{name,start,id}] }
+  function timerRec(r, via) {
+    var t = myTimers(), out = { msg: '', added: [], started: [], stopped: [] };
+    function stop(name, extra) { var st = t[name], rec = stopTimer(name, r.time, extra); if (!rec) return null; if (via) rec.via = via; out.added.push(rec.id); out.stopped.push({ name: name, start: st, id: rec.id }); return rec; }
+    if (r.type === 'sleep_start') {
+      if (t.sleep) out.msg = '이미 수면 중이에요 (' + fmtTime(t.sleep) + '부터)';
+      else { startTimer('sleep', r.time); out.started.push('sleep'); out.msg = '수면 타이머 시작'; }
+    } else if (r.type === 'sleep_end') {
+      var sr = stop('sleep'); out.msg = sr ? BabyParser.describe(sr) + ' 저장' : '진행 중인 수면이 없어요';
+    } else if (r.type === 'feed_start') {
+      var name = r.method === 'formula' ? 'formula' : (r.side === 'left' || r.side === 'right') ? r.side : 'breast', msgs = [];
+      if (t[name]) out.msg = TIMER_LABEL[name].replace(/^\S+\s/, '') + ' 이미 진행 중 (' + fmtTime(t[name]) + '부터)';
+      else {
+        if (name !== 'formula') ['left', 'right', 'breast'].forEach(function (o) {   // 반대쪽으로 바꿔 물리면 이전 쪽은 끝난 것으로 기록
+          if (o !== name && t[o]) { var pr = stop(o); if (pr) msgs.push(BabyParser.describe(pr) + ' 저장'); }
+        });
+        startTimer(name, r.time); out.started.push(name); msgs.push(TIMER_LABEL[name].replace(/^\S+\s/, '') + ' 시작');
+        out.msg = msgs.join(' · ');
+      }
+    } else if (r.type === 'feed_end') {
+      var cands = (r.side === 'left' || r.side === 'right') ? [r.side] : r.method === 'formula' ? ['formula'] : r.method === 'breast' ? ['left', 'right', 'breast'] : FEED_TIMERS;
+      var run = cands.filter(function (n) { return t[n]; }).sort(function (a, b) { return new Date(t[b]) - new Date(t[a]); });
+      if (run.length) { var fr = stop(run[0], { amount: r.amount }); out.msg = BabyParser.describe(fr) + ' 저장'; }
+      else if (r.amount) {   // 진행 중인 타이머가 없으면 그냥 수유 기록 ("분유 100 다 먹었어")
+        var fd = addRecord({ type: 'feed', method: r.method || 'formula', amount: r.amount, time: r.time }); if (via) fd.via = via; out.added.push(fd.id); out.msg = BabyParser.describe(fd);
+      } else out.msg = '진행 중인 ' + (r.method === 'formula' ? '분유' : r.method === 'breast' ? '모유' : '') + ' 수유가 없어요';
+    }
+    return out;
+  }
+  function isTimerRec(r) { return /^(sleep|feed)_(start|end)$/.test(r.type); }
   function finishTimer(name) {
     var start = myTimers()[name], r = stopTimer(name); if (!r) return; save(); render();
+    if (name === 'formula') { openSheet('feed', r); setTimeout(function () { var a = document.querySelector('#sheetFields [name=amount]'); if (a) a.focus(); }, 50); }   // 분유는 끝나면 양 입력
     toast(BabyParser.describe(r) + ' 저장됨', function () {   // 실수로 멈춘 경우: 기록 삭제 + 타이머 복구
       data.records = data.records.filter(function (x) { return x.id !== r.id; }); myTimers()[name] = start; save(); render();
     });
   }
   function commit(recs) {
-    var msgs = [], added = [], remIds = [], timerStarted = false;
+    var msgs = [], added = [], remIds = [], started = [], stopped = [];
     recs.forEach(function (r) {
       if (r.type === 'reminder') { var rm = { id: uid(), babyId: baby().id, time: r.time, note: r.note, fired: false }; data.reminders.push(rm); remIds.push(rm.id); msgs.push('⏰ ' + fmtTime(r.time) + ' ' + r.note + ' 알림 예약'); }
-      else if (r.type === 'sleep_start') {
-        if (myTimers().sleep) msgs.push('이미 수면 중이에요 (' + fmtTime(myTimers().sleep) + '부터)');
-        else { startTimer('sleep', r.time); timerStarted = true; msgs.push('수면 타이머 시작'); }
-      } else if (r.type === 'sleep_end') {
-        var sr = stopTimer('sleep', r.time);
-        if (sr) { added.push(sr.id); msgs.push(BabyParser.describe(sr) + ' 저장'); } else msgs.push('진행 중인 수면이 없어요');
-      } else { added.push(addRecord(r).id); msgs.push(BabyParser.describe(r)); }
+      else if (isTimerRec(r)) { var o = timerRec(r); msgs.push(o.msg); added = added.concat(o.added); started = started.concat(o.started); stopped = stopped.concat(o.stopped); }
+      else { added.push(addRecord(r).id); msgs.push(BabyParser.describe(r)); }
     });
     save(); render();
-    var undoable = added.length || remIds.length || timerStarted;
-    toast(msgs.join(' · '), undoable ? function () {
+    var undoable = added.length || remIds.length || started.length;
+    toast(msgs.join(' · '), undoable ? function () {   // 되돌리기: 새 기록 삭제, 시작한 타이머 끄기, 멈춘 타이머 다시 켜기
       data.records = data.records.filter(function (x) { return added.indexOf(x.id) < 0; });
       data.reminders = data.reminders.filter(function (x) { return remIds.indexOf(x.id) < 0; });
-      if (timerStarted) delete myTimers().sleep;
+      started.forEach(function (n) { delete myTimers()[n]; });
+      stopped.forEach(function (st) { myTimers()[st.name] = st.start; });
       save(); render(); toast('되돌렸어요');
     } : null);
   }
@@ -182,7 +214,7 @@
     }).join('') : '<p class="empty small">예약된 알림이 없어요. “4시간 뒤에 해열제 알려줘”라고 말해 보세요.</p>';
   }
 
-  var TIMER_LABEL = { sleep: '😴 수면', left: '🤱 모유 왼쪽', right: '🤱 모유 오른쪽' };
+  var TIMER_LABEL = { sleep: '😴 수면', left: '🤱 모유 왼쪽', right: '🤱 모유 오른쪽', breast: '🤱 모유', formula: '🍼 분유' };
   function renderTimers() {
     var t = myTimers(), names = Object.keys(t);
     $('timers').hidden = !names.length;
@@ -191,17 +223,18 @@
       return '<div class="timer' + (long ? ' long' : '') + '"><div class="t"><small>' + TIMER_LABEL[n] + ' · ' + dayLabel(new Date(t[n])).replace(/ · .*/, '') + ' ' + fmtTime(t[n]) + ' 시작' + (long ? ' · ⚠ 켜둔 채 잊으셨나요?' : '') + '</small><b data-timer="' + n + '">' + clock(Date.now() - new Date(t[n])) + '</b></div>' +
         '<button data-stop="' + n + '">중지·저장</button><button class="ghost" data-cancel="' + n + '">취소</button></div>';
     }).join('');
-    ['sleep', 'left', 'right'].forEach(function (n) { var b = document.querySelector('#grid [data-act="timer:' + n + '"]'); if (b) b.classList.toggle('run', !!t[n]); });
+    ['sleep', 'left', 'right', 'formula'].forEach(function (n) { var b = document.querySelector('#grid [data-act="timer:' + n + '"]'); if (b) b.classList.toggle('run', !!t[n]); });
   }
 
   var GRID = [
-    ['🍼', '분유', 'sheet:feed:formula'], ['🤱', '모유 왼', 'timer:left'], ['🤱', '모유 오른', 'timer:right'], ['🥣', '이유식', 'sheet:solid'],
+    ['🍼', '분유', 'timer:formula'], ['🤱', '모유 왼', 'timer:left'], ['🤱', '모유 오른', 'timer:right'], ['🥣', '이유식', 'sheet:solid'],
     ['😴', '수면', 'timer:sleep'], ['💧', '소변', 'quick:pee'], ['💩', '대변', 'quick:poop'], ['🧷', '소변+대변', 'quick:both'],
     ['🛁', '목욕', 'sheet:bath'], ['🧸', '놀이', 'sheet:play'], ['💊', '투약', 'sheet:medicine'], ['🌡️', '체온', 'sheet:temp'],
     ['🥛', '유축', 'sheet:pump'], ['🏥', '병원', 'sheet:hospital'], ['📏', '성장', 'sheet:growth'], ['📝', '메모', 'sheet:memo']
   ];
   function renderGrid() {
-    $('grid').innerHTML = GRID.map(function (g) { return '<button data-act="' + g[2] + '"><span>' + g[0] + '</span>' + g[1] + '</button>'; }).join('');
+    $('grid').innerHTML = GRID.map(function (g) { return '<button data-act="' + g[2] + '"><span>' + g[0] + '</span>' + g[1] + '</button>'; }).join('') +
+      '<p class="hint gridhint">버튼을 <b>길게 누르면</b> 시각·양을 직접 입력해요</p>';
     renderTimers();
   }
 
@@ -306,7 +339,7 @@
           s += '<rect x="' + x0.toFixed(1) + '" y="' + (y + 3) + '" width="' + Math.max(x1 - x0, 1.5).toFixed(1) + '" height="' + (rowH - 6) + '" rx="2" class="pt-sleep"/>';
         } else if (t0 >= a && t0 < b && (r.type === 'feed' || r.type === 'diaper' || r.type === 'solid')) {
           var x = X((t0 - a) / 3600000 * 24 / span).toFixed(1);
-          if (r.type === 'diaper') s += '<circle cx="' + x + '" cy="' + (y + rowH - 4) + '" r="2.6" class="' + (r.kind === 'pee' ? 'pt-pee' : 'pt-poop') + '"/>';
+          if (r.type === 'diaper') s += '<circle cx="' + x + '" cy="' + (y + rowH - 4) + '" r="' + (r.size === 'large' ? 3.6 : r.size === 'small' ? 1.9 : 2.6) + '" class="' + (r.kind === 'pee' ? 'pt-pee' : 'pt-poop') + '"/>';
           else s += '<rect x="' + (x - 1.5) + '" y="' + (y + 2) + '" width="3" height="' + (rowH / 2 + 1) + '" rx="1.5" class="' + (r.type === 'solid' ? 'pt-solid' : 'pt-feed') + '"/>';
         }
       });
@@ -466,8 +499,7 @@
         var okAny = false;
         res.forEach(function (r, i) {
           if (!r.ok) return; okAny = true; n++;
-          if (r.type === 'sleep_start') { if (!myTimers().sleep) startTimer('sleep', r.time); }
-          else if (r.type === 'sleep_end') { var sr = stopTimer('sleep', r.time); if (sr) { sr.via = via; added.push(sr.id); } }
+          if (isTimerRec(r)) { added = added.concat(timerRec(r, via).added); }
           else if (r.type === 'reminder') { if (new Date(r.time) > new Date()) { var rm = { id: 'siri-' + it.id + '-' + i, babyId: b.id, time: r.time, note: r.note, fired: false }; data.reminders.push(rm); rems.push(rm.id); } }
           else { r.id = 'siri-' + it.id + '-' + i; r.babyId = b.id; r.via = via; delete r.ok; data.records.push(r); added.push(r.id); }
         });
@@ -556,7 +588,7 @@
     pump: [['amount', '양 (ml)', 'num'], ['minutes', '시간 (분)', 'num'], ['side', '방향', 'sel', [['', '-'], ['left', '왼쪽'], ['right', '오른쪽'], ['both', '양쪽']]]],
     solid: [['note', '메뉴', 'text'], ['amount', '양 (g)', 'num']],
     sleep: [['minutes', '잔 시간 (분)', 'num', null, true]],
-    diaper: [['kind', '종류', 'sel', [['pee', '소변'], ['poop', '대변'], ['both', '소변+대변']]], ['note', '상태 (묽음/단단함 등)', 'text']],
+    diaper: [['kind', '종류', 'sel', [['pee', '소변'], ['poop', '대변'], ['both', '소변+대변']]], ['size', '양', 'sel', [['', '-'], ['small', '조금'], ['normal', '보통'], ['large', '많이']]], ['note', '상태 (묽음/단단함 등)', 'text']],
     bath: [['minutes', '시간 (분)', 'num']], play: [['note', '활동 (터미타임 등)', 'text'], ['minutes', '시간 (분)', 'num']],
     medicine: [['note', '약 이름', 'text', null, true]], hospital: [['note', '내용 (예방접종/검진 등)', 'text', null, true]],
     temp: [['value', '체온 (℃)', 'num', null, true]], growth: [['weightKg', '몸무게 (kg)', 'num'], ['heightCm', '키 (cm)', 'num'], ['headCm', '머리둘레 (cm)', 'num']],
@@ -726,18 +758,31 @@
   $('confirmNo').onclick = function () { pending = []; $('confirm').hidden = true; };
 
   // ---------- 이벤트 ----------
+  // 길게 누르기: 타이머·원터치 버튼도 직접 입력 화면으로 (지난 분유 기록, 대소변 양 선택 등)
+  var LONG = { 'timer:formula': ['feed', { method: 'formula' }], 'timer:left': ['feed', { method: 'breast', side: 'left' }], 'timer:right': ['feed', { method: 'breast', side: 'right' }],
+    'timer:sleep': ['sleep', {}], 'quick:pee': ['diaper', { kind: 'pee' }], 'quick:poop': ['diaper', { kind: 'poop' }], 'quick:both': ['diaper', { kind: 'both' }] };
+  var lp = null, lpFired = false;
+  $('grid').addEventListener('pointerdown', function (e) {
+    var b = e.target.closest('button[data-act]'); lpFired = false; if (!b || !LONG[b.dataset.act]) return;
+    var x = e.clientX, y = e.clientY; clearTimeout(lp);
+    lp = setTimeout(function () { lpFired = true; var L = LONG[b.dataset.act]; openSheet(L[0], null, L[1]); }, 550);
+    b.onpointermove = function (ev) { if (Math.abs(ev.clientX - x) > 10 || Math.abs(ev.clientY - y) > 10) clearTimeout(lp); };
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { $('grid').addEventListener(ev, function () { clearTimeout(lp); }); });
+  $('grid').addEventListener('contextmenu', function (e) { if (e.target.closest('button[data-act]')) e.preventDefault(); });
   $('grid').onclick = function (e) {
     var b = e.target.closest('button[data-act]'); if (!b) return;
+    if (lpFired) { lpFired = false; return; }
     var a = b.dataset.act.split(':');
     if (a[0] === 'sheet') openSheet(a[1], null, a[2] ? { method: a[2] } : null);
     else if (a[0] === 'quick') commit([{ type: 'diaper', kind: a[1], time: new Date().toISOString() }]);
     else if (a[0] === 'timer') {
       var t = myTimers();
       if (t[a[1]]) finishTimer(a[1]);
-      else {
+      else if (a[1] === 'sleep') {
         var nm = a[1]; startTimer(nm); save(); render();
         toast(TIMER_LABEL[nm].replace(/^\S+\s/, '') + ' 시작', function () { delete myTimers()[nm]; save(); render(); });
-      }
+      } else commit([{ type: 'feed_start', method: a[1] === 'formula' ? 'formula' : 'breast', side: a[1] === 'formula' ? undefined : a[1], time: new Date().toISOString() }]);
     }
   };
   $('timers').onclick = function (e) {

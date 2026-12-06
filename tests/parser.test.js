@@ -50,3 +50,23 @@ console.log('robustness tests passed');
 t('시각의 분은 수유 시간 아님', () => { const r = P.parse('오후 2시 40분에 분유 140 먹였어', now); assert.equal(r.minutes, undefined); assert.equal(r.amount, 140); });
 t('잤어 → 시작 시각 역산', () => { const r = P.parse('2시간 잤어', now); assert.equal(mins(r), 120); assert.equal(r.minutes, 120); });
 console.log('time tests passed');
+
+// 수유 시작/끝, 대소변 양
+t('모유 시작/끝', () => {
+  let r = P.parse('왼쪽 모유수유 시작', now); assert.equal(r.type, 'feed_start'); assert.equal(r.method, 'breast'); assert.equal(r.side, 'left');
+  r = P.parse('모유수유 왼쪽 끝', now); assert.equal(r.type, 'feed_end'); assert.equal(r.side, 'left');
+  r = P.parse('오른쪽 젖 물렸어', now); assert.equal(r.type, 'feed_start'); assert.equal(r.side, 'right');
+  assert.equal(P.parse('수유 끝', now).type, 'feed_end'); assert.equal(P.parse('수유 끝', now).method, undefined);
+});
+t('분유 시작/끝 + 양', () => {
+  assert.equal(P.parse('분유 시작', now).method, 'formula');
+  const r = P.parse('분유 끝 120', now); assert.equal(r.type, 'feed_end'); assert.equal(r.amount, 120);
+  assert.equal(P.parse('분유 100 다 먹었어', now).amount, 100);
+});
+t('시작/끝 아닌 수유는 그대로', () => { assert.equal(P.parse('분유 120 먹었어', now).type, 'feed'); assert.equal(P.parse('모유 왼쪽 15분 동안 먹고 끝', now).type, 'feed'); assert.equal(P.parse('왼쪽 15분 먹였어', now).method, 'breast'); });
+t('대소변 양', () => {
+  assert.equal(P.parse('대변 많이 봤어', now).size, 'large'); assert.equal(P.parse('쉬 조금 했어', now).size, 'small');
+  assert.equal(P.parse('기저귀 갈았어 소변 보통', now).size, 'normal'); assert.equal(P.parse('대변 봤어', now).size, undefined);
+  const r = P.parse('똥 묽게 엄청 쌌어', now); assert.equal(r.size, 'large'); assert.equal(r.note, '묽음'); assert.equal(P.describe(r), '대변 많이 (묽음)');
+});
+console.log('feed/diaper tests passed');

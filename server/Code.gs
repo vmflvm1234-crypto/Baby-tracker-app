@@ -5,7 +5,7 @@
    설치 방법은 docs/SIRI.md 참고. 아래 SECRET만 바꾸면 됩니다. */
 
 // ▼▼▼ 아무도 모르는 긴 문자열로 바꾸세요 (앱 설정과 단축어에 같은 값을 넣습니다) ▼▼▼
-var SECRET = '1234';
+var SECRET = 'CHANGE-ME';
 // ▲▲▲
 
 var SHEET_NAME = 'inbox';
@@ -193,6 +193,14 @@ function news_() {
     return null;
   }
 
+  // 대소변 양: 많이 / 보통 / 조금
+  function diaperSize(text) {
+    if (/(많이|많아|많은|많았|엄청|잔뜩|듬뿍|가득|폭탄|대량|왕창|한바가지|흥건|넘쳤|샜)/.test(text)) return 'large';
+    if (/(조금|적게|적어|적은|적었|살짝|찔끔|약간|쪼금|쬐끔|소량)/.test(text)) return 'small';
+    if (/(보통|적당)/.test(text)) return 'normal';
+    return null;
+  }
+
   // "N분 동안" 같은 길이: 시각("2시 40분")과 "N분 전/뒤"는 제외
   function durMinutes(text) {
     var t = text.replace(/\d+\s*시\s*\d+\s*분/g, ' ').replace(/\d+\s*분\s*(?:전|뒤|후)/g, ' ');
@@ -252,8 +260,10 @@ function news_() {
       if (/(묽|설사)/.test(text)) notes.push('묽음'); else if (/(단단|딱딱|된)/.test(text)) notes.push('단단함');
       if ((m = text.match(/(초록|녹색|노란|노랑|황금|갈색|검은|검정|까만|흰|하얀|빨간|피)/))) notes.push({ 초록: '초록색', 녹색: '초록색', 노란: '노란색', 노랑: '노란색', 황금: '황금색', 갈색: '갈색', 검은: '검은색', 검정: '검은색', 까만: '검은색', 흰: '흰색', 하얀: '흰색', 빨간: '붉은색', 피: '혈변 의심' }[m[1]]);
       if (notes.length) rec.note = notes.join(', ');
+      if ((m = diaperSize(text))) rec.size = m;
     } else if (/(소변|쉬|오줌|기저귀|쉬야)/.test(text)) {
       rec.type = 'diaper'; rec.kind = 'pee';
+      if ((m = diaperSize(text))) rec.size = m;
     } else if (/(체온|열이?|열 )/.test(text) && /(\d{2}(?:\.\d)?)\s*도/.test(text)) {
       rec.type = 'temp';
       rec.value = parseFloat(text.match(/(\d{2}(?:\.\d)?)\s*도/)[1]);
@@ -270,6 +280,16 @@ function news_() {
       rec.type = 'solid';
       if ((m = text.match(/(\d+)\s*(?:ml|밀리|미리|cc|씨씨|그램|g\b)/i))) rec.amount = +m[1];
       if ((m = text.match(/([가-힣]+(?:미음|죽|퓌레))/)) && m[1] !== '이유식') rec.note = m[1];
+    } else if (/(모유|젖|직수|수유|분유|먹|ml|밀리|미리|cc)/i.test(text) && /(시작|물렸|물리기|먹이기\s*시작|먹기\s*시작|끝|종료|그만|마쳤|마침|뗐|떼었|다\s*먹)/.test(text) && !/(\d+)\s*분\s*(?:동안|간)/.test(text)) {
+      // 수유 시작/끝: 시작하면 타이머, 끝나면 그 사이 시간을 계산해 기록 ("왼쪽 모유 시작" → "모유 왼쪽 끝")
+      var ending = /(끝|종료|그만|마쳤|마침|뗐|떼었|다\s*먹)/.test(text);
+      rec.type = ending ? 'feed_end' : 'feed_start';
+      if (/(모유|직수|젖(?!병))/.test(text)) rec.method = 'breast'; else if (/(분유|젖병|유축)/.test(text)) rec.method = 'formula';
+      if (/양쪽|양 쪽/.test(text)) rec.side = 'both';
+      else if (/(왼쪽|왼|좌측)/.test(text)) { rec.side = 'left'; rec.method = 'breast'; }
+      else if (/(오른쪽|오른|우측)/.test(text)) { rec.side = 'right'; rec.method = 'breast'; }
+      if ((m = text.match(/(\d+)\s*(?:ml|밀리|미리|cc|씨씨)/i))) rec.amount = +m[1];
+      else if (rec.method !== 'breast' && (m = bareAmount(text))) rec.amount = m;
     } else if (/(모유|젖|직수|수유|분유|먹|ml|밀리|미리|cc)/i.test(text)) {
       rec.type = 'feed';
       rec.method = /유축/.test(text) ? 'pumped' : /(모유|직수|젖(?!병))/.test(text) ? 'breast' : 'formula';
@@ -280,6 +300,7 @@ function news_() {
       else if (/(왼쪽|왼|좌측)/.test(text)) rec.side = 'left';
       else if (/(오른쪽|오른|우측)/.test(text)) rec.side = 'right';
       if (rec.method === 'formula' && !rec.amount && !rec.minutes && !/분유/.test(text) && /(모유|직수)/.test(text)) rec.method = 'breast';
+      if (rec.side && rec.method === 'formula' && !/(분유|젖병)/.test(text)) rec.method = 'breast';
     } else {
       return { ok: false, error: '무슨 기록인지 모르겠어요: "' + String(raw).trim() + '"', time: rec.time };
     }
@@ -299,7 +320,7 @@ function news_() {
     return [whole.ok ? whole : first];
   }
 
-  var SIDE = { left: '왼쪽', right: '오른쪽', both: '양쪽' };
+  var SIDE = { left: '왼쪽', right: '오른쪽', both: '양쪽' }, SIZE = { small: '조금', normal: '보통', large: '많이' };
   function describe(r) {
     if (!r.ok && r.ok !== undefined) return r.error;
     var bits;
@@ -312,7 +333,9 @@ function news_() {
       case 'sleep': return '수면 ' + Math.floor(r.minutes / 60) + '시간 ' + (r.minutes % 60) + '분';
       case 'sleep_start': return '잠들었어요';
       case 'sleep_end': return '깼어요';
-      case 'diaper': return (r.kind === 'both' ? '소변+대변' : r.kind === 'poop' ? '대변' : '소변') + (r.note ? ' (' + r.note + ')' : '');
+      case 'diaper': return (r.kind === 'both' ? '소변+대변' : r.kind === 'poop' ? '대변' : '소변') + (r.size ? ' ' + SIZE[r.size] : '') + (r.note ? ' (' + r.note + ')' : '');
+      case 'feed_start': return (r.method === 'formula' ? '분유' : '모유') + (r.side ? ' ' + SIDE[r.side] : '') + ' 수유 시작';
+      case 'feed_end': return (r.method === 'formula' ? '분유' : r.method === 'breast' ? '모유' : '') + (r.side ? ' ' + SIDE[r.side] : '') + (r.method ? ' ' : '') + '수유 끝' + (r.amount ? ' ' + r.amount + 'ml' : '');
       case 'bath': return '목욕' + (r.minutes ? ' ' + r.minutes + '분' : '');
       case 'play': return (r.note || '놀이') + (r.minutes ? ' ' + r.minutes + '분' : '');
       case 'hospital': return '병원 · ' + (r.note || '진료');

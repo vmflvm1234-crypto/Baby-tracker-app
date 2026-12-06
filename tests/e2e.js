@@ -32,6 +32,7 @@ server.listen(0, async () => {
     await p.click('[data-act="timer:left"]'); assert.ok(await p.isVisible('#timers')); await p.click('[data-stop="left"]');
     assert.match(await p.innerText('#timeline'), /모유 왼쪽/); ok('모유 타이머');
 
+
     await say('잠들었어'); await p.click('#confirmYes'); await say('잠들었어'); await p.click('#confirmYes');
     assert.match(await p.innerText('#toast'), /이미 수면 중/); await say('깼어'); await p.click('#confirmYes');
     assert.match(await p.innerText('#timeline'), /수면/); ok('수면 시작/중복 방지/종료');
@@ -66,8 +67,20 @@ server.listen(0, async () => {
     await p.click('#menuBtn'); await p.fill('#nameInput', '하늘'); await p.fill('#birthInput', birth); await p.selectOption('#sexInput', 'f'); await p.check('#frOn');
     await p.click('#settings button[value=close]'); await p.waitForFunction(() => document.getElementById('babyName').textContent === '하늘', null, { timeout: 3000 }); ok('설정 저장');
 
-    for (const h of [9, 6, 3]) { await p.click('[data-act="sheet:feed:formula"]'); await p.fill('[name=_time]', local(new Date(Date.now() - h * 3600e3))); await p.fill('[name=amount]', '150'); await p.click('#sheetForm button[type=submit]'); }
+    for (const h of [9, 6, 3]) { await p.click('[data-act="timer:formula"]', { delay: 700 }); await p.fill('[name=_time]', local(new Date(Date.now() - h * 3600e3))); await p.fill('[name=amount]', '150'); await p.click('#sheetForm button[type=submit]'); }
     assert.match(await p.innerText('#since'), /다음 수유 예상[\s\S]*평균 3시간/); ok('다음 수유 예측');
+
+    await say('20분 전에 왼쪽 모유수유 시작'); await p.click('#confirmYes'); assert.ok(await p.isVisible('[data-stop="left"]'));
+    await say('10분 전에 오른쪽으로 바꿨어 오른쪽 모유 시작'); await p.click('#confirmYes'); assert.ok(!(await p.isVisible('[data-stop="left"]'))); assert.ok(await p.isVisible('[data-stop="right"]'));
+    assert.match(await p.innerText('#timeline'), /모유 왼쪽 10분/);
+    await say('모유수유 오른쪽 끝'); await p.click('#confirmYes'); assert.match(await p.innerText('#timeline'), /모유 오른쪽 10분/); assert.ok(!(await p.isVisible('#timers')));
+    ok('음성 수유 시작/끝 → 사이 시간 계산, 반대쪽으로 바꾸면 이전 쪽 자동 종료');
+    await say('30분 전 분유 시작'); await p.click('#confirmYes'); await say('분유 끝 120'); await p.click('#confirmYes');
+    assert.match(await p.innerText('#timeline'), /분유 120ml 30분/); await p.click('#toast button'); assert.ok(await p.isVisible('[data-stop="formula"]'));
+    await p.click('[data-cancel="formula"]'); ok('분유 시작/끝 + 양, 되돌리면 타이머 복구');
+    await say('대변 많이 봤어'); await p.click('#confirmYes'); assert.match(await p.innerText('#timeline'), /대변 많이/);
+    await p.click('[data-act="quick:pee"]', { delay: 700 }); await p.selectOption('[name=size]', 'small'); await p.click('#sheetForm button[type=submit]');
+    assert.match(await p.innerText('#timeline'), /소변 조금/); ok('대소변 양 (음성 + 길게 눌러 입력)');
 
     await say('2시간 뒤에 비타민 알려줘'); await p.click('#confirmYes'); assert.match(await p.innerText('#reminders'), /비타민/); ok('알림 예약');
     await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('baby-tracker:v2')); d.reminders[0].time = new Date(Date.now() - 1000).toISOString(); localStorage.setItem('baby-tracker:v2', JSON.stringify(d)); });
