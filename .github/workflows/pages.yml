@@ -1,8 +1,7 @@
-name: 테스트 후 GitHub Pages 배포
+name: 테스트 후 GitHub Pages 배포 (기본 브랜치)
 
 on:
   push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -32,7 +31,8 @@ jobs:
           npm run e2e
 
   deploy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # 저장소의 기본 브랜치에 올라온 것만 배포
+    if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     needs: test
     runs-on: ubuntu-latest
     environment:

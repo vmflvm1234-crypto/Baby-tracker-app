@@ -82,9 +82,33 @@ server.listen(0, async () => {
     await p.click('#menuBtn'); await p.click('#delBabyBtn'); await p.click('#askOk'); await p.waitForTimeout(200);
     assert.equal(await p.innerText('#babyName'), '하늘'); ok('아기 삭제 후 다른 아기 정보 유지');
 
+    // 배우자 폰에서 백업 합치기: 같은 이름의 아기로 묶이고 중복 없이 추가
+    const backup = await p.evaluate(() => localStorage.getItem('baby-tracker:v2'));
+    const before = JSON.parse(backup).records.length;
+    const p2 = await b.newPage({ viewport: { width: 393, height: 852 } }); await p2.goto(url);
+    await p2.click('#menuBtn'); await p2.fill('#nameInput', '하늘'); await p2.click('#settings button[value=close]');
+    await p2.waitForFunction(() => document.getElementById('babyName').textContent === '하늘');
+    await p2.click('[data-act="quick:poop"]');
+    const file = { name: 'baby-backup.json', mimeType: 'application/json', buffer: Buffer.from(backup) };
+    for (let i = 0; i < 2; i++) {   // 두 번 합쳐도 중복 안 생김
+      await p2.click('#menuBtn'); await p2.setInputFiles('#restoreFile', file); await p2.click('#importDlg button[value=merge]'); await p2.waitForTimeout(200);
+    }
+    const merged = await p2.evaluate(() => JSON.parse(localStorage.getItem('baby-tracker:v2')));
+    assert.equal(merged.babies.length, 1); assert.equal(merged.records.length, before + 1); assert.equal(merged.babies[0].sex, 'f');
+    ok('배우자 폰 백업 합치기 (중복 없음, ' + merged.records.length + '건)');
+    await p2.close();
+
     await p.emulateMedia({ colorScheme: 'dark' }); await p.click('[data-tab=home]');
     if (SHOTS) await p.screenshot({ path: SHOTS + '/dark.png' });
     assert.deepEqual(errs, []); ok('콘솔 에러 없음');
+    // 아이폰 15 Pro 화면 + Safari(홈 화면 추가 전): 설치 안내 표시
+    const { devices } = require('playwright');
+    const ctx = await b.newContext({ ...devices['iPhone 15 Pro'] }); const ip = await ctx.newPage();
+    const ierrs = []; ip.on('pageerror', e => ierrs.push(e.message));
+    await ip.goto(url); assert.ok(await ip.isVisible('#installTip')); ok('아이폰: 홈 화면 추가 안내');
+    if (SHOTS) await ip.screenshot({ path: SHOTS + '/iphone.png' });
+    await ip.click('#installClose'); await ip.reload(); assert.ok(!(await ip.isVisible('#installTip'))); ok('아이폰: 안내 닫기 기억');
+    assert.deepEqual(ierrs, []); await ctx.close();
     console.log(n + ' e2e checks passed');
   } catch (e) { console.error(e); process.exitCode = 1; }
   finally { await b.close(); server.close(); }

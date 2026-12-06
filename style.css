@@ -106,3 +106,10 @@ a{color:var(--pri-d)}
 #toast span{flex:1 1 auto;min-width:0}
 #toast{width:max-content;word-break:keep-all}
 body{word-break:keep-all}
+/* ---- iOS ---- */
+header{padding-top:max(14px,env(safe-area-inset-top))}
+.tip{background:#e0f2fe;color:#0c4a6e}.tip p{margin:6px 0;font-size:14px}.tip .hint{color:#075985}
+@media (prefers-color-scheme:dark){.tip{background:#0c4a6e;color:#e0f2fe}.tip .hint{color:#bae6fd}}
+input,select,textarea{font-size:16px}  /* iOS 입력 시 자동 확대 방지 */
+button,.item,#grid button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+#importDlg .row{flex-wrap:wrap}

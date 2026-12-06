@@ -8,6 +8,8 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="육아기록">
 <meta name="description" content="말로 기록하는 육아일기: 음성으로 수유·수면·기저귀를 기록하고 성장·예방접종을 관리하세요.">
@@ -23,6 +25,12 @@
 <main>
   <!-- ===== 홈 ===== -->
   <div id="tab-home" class="tab">
+    <section id="installTip" class="tip" hidden>
+      <b>📲 홈 화면에 추가해 주세요</b>
+      <p>Safari 아래쪽 <b>공유 버튼(□↑)</b> → <b>‘홈 화면에 추가’</b>를 누르면 앱처럼 쓸 수 있어요. 아이폰은 홈 화면 앱에서만 <b>알림</b>이 오고, 기록도 더 안전하게 보관돼요.</p>
+      <p class="hint">주의: Safari에서 쓴 기록과 홈 화면 앱의 기록은 따로 저장돼요. 처음부터 홈 화면 앱으로 쓰는 걸 추천해요.</p>
+      <div class="row"><button type="button" id="installClose" class="ghost small">닫기</button></div>
+    </section>
     <section id="since" aria-label="마지막 기록"></section>
     <section id="alerts" hidden></section>
     <section id="timers" hidden></section>
@@ -125,10 +133,10 @@
   <label>직접 지정 간격 (시간) <input id="frHours" type="number" min="0.5" max="12" step="0.5"></label>
   <div class="row"><button type="button" id="permBtn" class="ghost">알림 권한 허용</button></div>
   <p class="hint">앱이 열려 있거나 백그라운드에 있을 때 알려 드려요. 앱을 완전히 닫았을 때의 푸시 알림은 서버가 필요해서 나중에 추가할 예정이에요.</p>
-  <div class="row"><button type="button" id="exportBtn" class="ghost">CSV</button><button type="button" id="backupBtn" class="ghost">백업(JSON)</button><label class="filebtn ghost">복원<input id="restoreFile" type="file" accept="application/json" hidden></label></div>
+  <div class="row"><button type="button" id="exportBtn" class="ghost">CSV</button><button type="button" id="backupBtn" class="ghost">백업 보내기</button><label class="filebtn ghost">불러오기<input id="restoreFile" type="file" accept=".json,application/json" hidden></label></div>
   <p id="backupHint" class="hint"></p>
   <div class="row"><button type="button" id="delBabyBtn" class="danger">이 아기 삭제</button><button value="close">닫기</button></div>
-  <p class="hint">기록은 이 기기의 브라우저에만 저장돼요. 기기를 바꿀 땐 백업 후 복원하세요.<br>말로 기록하는 육아일기 v1.0.0</p>
+  <p class="hint">기록은 이 기기의 브라우저에만 저장돼요. 기기를 바꿀 땐 백업 후 복원하세요.<br>말로 기록하는 육아일기 v1.1.0</p>
 </form></dialog>
 
 <dialog id="vaxDlg"><form method="dialog">
@@ -136,6 +144,13 @@
   <label>접종한 날짜 <input id="vaxDate" type="date" required></label>
   <label class="check"><input id="vaxRec" type="checkbox" checked> 기록 목록에도 남기기</label>
   <div class="row"><button value="no" class="ghost">취소</button><button value="ok">접종 완료</button></div>
+</form></dialog>
+
+<dialog id="importDlg"><form method="dialog">
+  <h2>백업 불러오기</h2>
+  <p id="importMsg"></p>
+  <p class="hint"><b>합치기</b>: 지금 기록은 그대로 두고 없는 기록만 더해요. 배우자 폰의 기록을 가져올 때 쓰세요.<br><b>바꾸기</b>: 지금 기록을 지우고 백업 내용으로 바꿔요.</p>
+  <div class="row"><button value="no" class="ghost">취소</button><button value="replace" class="danger">바꾸기</button><button value="merge">합치기</button></div>
 </form></dialog>
 
 <dialog id="ask"><form method="dialog">

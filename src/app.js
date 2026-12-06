@@ -24,6 +24,10 @@
   var data = loadData();
   function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { toast('저장 공간이 부족해요'); } }
 
+  // ---------- 환경 ----------
+  var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var STANDALONE = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+
   // ---------- 헬퍼 ----------
   function baby() { return data.babies.filter(function (b) { return b.id === data.current; })[0] || data.babies[0]; }
   function myRecs() { var id = baby().id; return data.records.filter(function (r) { return r.babyId === id; }); }
@@ -416,18 +420,28 @@
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, listening = false;
   function setMic(on) { listening = on; $('micBtn').classList.toggle('on', on); $('micBtn').setAttribute('aria-pressed', on); $('micLabel').textContent = on ? '듣는 중… (눌러서 끝내기)' : '눌러서 말하기'; }
   function startVoice() {
-    if (!SR) { toast('이 브라우저는 음성 인식을 지원하지 않아요. 직접 입력해 주세요.'); $('textInput').focus(); return; }
+    if (!SR) {
+      toast(IOS ? '여기선 음성 인식이 안 돼요. 입력칸을 누르고 키보드의 🎤 받아쓰기로 말해 주세요.' : '이 브라우저는 음성 인식을 지원하지 않아요. 직접 입력해 주세요.');
+      $('textInput').focus(); return;
+    }
     rec = new SR(); rec.lang = 'ko-KR'; rec.interimResults = true; rec.continuous = false;
-    var finalText = '';
+    var finalText = '', lastText = '', failed = false;
     rec.onresult = function (e) {
       var s = ''; for (var i = 0; i < e.results.length; i++) { s += e.results[i][0].transcript; if (e.results[i].isFinal) finalText = s; }
+      lastText = s;
       $('transcript').textContent = s; $('transcript').classList.add('live');
     };
-    rec.onerror = function (e) { toast({ 'not-allowed': '마이크 권한을 허용해 주세요.', 'no-speech': '말소리가 들리지 않았어요.', 'network': '음성 인식은 인터넷 연결이 필요해요.' }[e.error] || '음성 인식 오류: ' + e.error); };
-    rec.onend = function () { setMic(false); var txt = (finalText || '').trim(); if (txt) handleText(txt); };
+    rec.onerror = function (e) { failed = e.error !== 'no-speech' && e.error !== 'aborted'; if (e.error === 'aborted') return; toast({ 'not-allowed': '마이크 권한을 허용해 주세요.', 'no-speech': '말소리가 들리지 않았어요.', 'network': '음성 인식은 인터넷 연결이 필요해요.' }[e.error] || '음성 인식 오류: ' + e.error); };
+    // iOS Safari는 결과를 '확정'으로 표시하지 않고 끝나는 경우가 있어 마지막 인식 문장을 사용 (저장 전 확인 단계가 있음)
+    rec.onend = function () {
+      setMic(false); var txt = (finalText || lastText || '').trim();
+      if (txt) handleText(txt);
+      else if (!failed && $('transcript').textContent === '말씀하세요…') $('transcript').textContent = '잘 듣지 못했어요. 다시 눌러 말해 주세요.';
+    };
     try { rec.start(); setMic(true); $('transcript').textContent = '말씀하세요…'; $('transcript').classList.remove('live'); $('confirm').hidden = true; } catch (e) { setMic(false); }
   }
   $('micBtn').onclick = function () { if (listening && rec) rec.stop(); else startVoice(); };
+  if (!SR && IOS) $('textInput').placeholder = '여기를 누르고 키보드 🎤로 말해도 돼요';
   $('textForm').onsubmit = function (e) { e.preventDefault(); var v = $('textInput').value.trim(); if (v) { $('textInput').value = ''; $('transcript').textContent = v; handleText(v); } };
   $('confirmYes').onclick = function () { commit(pending); pending = []; $('confirm').hidden = true; $('transcript').classList.remove('live'); $('transcript').textContent = '또 기록할 게 있나요?'; };
   $('confirmNo').onclick = function () { pending = []; $('confirm').hidden = true; };
@@ -499,7 +513,10 @@
     if (!window.Notification) { toast('이 브라우저는 알림을 지원하지 않아요. 앱 안 배너로 알려 드릴게요.'); return; }
     Notification.requestPermission().then(function (p) { updatePerm(); toast(p === 'granted' ? '알림이 허용됐어요' : '알림이 차단됐어요. 앱 안 배너로만 알려 드릴게요.'); }).catch(function () { toast('알림 권한을 요청할 수 없어요'); });
   };
-  function updatePerm() { var p = window.Notification ? Notification.permission : 'unsupported'; $('permBtn').textContent = p === 'granted' ? '알림 허용됨 ✓' : p === 'denied' ? '알림 차단됨 (브라우저 설정에서 변경)' : p === 'unsupported' ? '시스템 알림 미지원' : '알림 권한 허용'; $('permBtn').disabled = p !== 'default'; }
+  $('frOn').onchange = function () { if ($('frOn').checked && window.Notification && Notification.permission === 'default') $('permBtn').click(); };
+  function updatePerm() {
+    if (IOS && !STANDALONE) { $('permBtn').textContent = '홈 화면에 추가한 앱에서 허용할 수 있어요'; $('permBtn').disabled = true; return; }
+    var p = window.Notification ? Notification.permission : 'unsupported'; $('permBtn').textContent = p === 'granted' ? '알림 허용됨 ✓' : p === 'denied' ? '알림 차단됨 (브라우저 설정에서 변경)' : p === 'unsupported' ? '시스템 알림 미지원' : '알림 권한 허용'; $('permBtn').disabled = p !== 'default'; }
   $('since').onclick = function (e) { var g = e.target.closest('[data-goto]'); if (g) document.querySelector('#tabs [data-tab="' + g.dataset.goto + '"]').click(); };
   $('tabs').onclick = function (e) {
     var b = e.target.closest('button[data-tab]'); if (!b) return; tab = b.dataset.tab;
@@ -526,7 +543,6 @@
   var skipSettingsSave = false;
   $('settings').addEventListener('close', function () { if (skipSettingsSave) { skipSettingsSave = false; return; } var b = baby(); b.name = $('nameInput').value.trim() || b.name; b.birth = $('birthInput').value; b.sex = $('sexInput').value;
     var h = parseFloat($('frHours').value); data.feedRemind = { on: $('frOn').checked, mode: $('frMode').value, hours: h >= 0.5 && h <= 12 ? h : 3 };
-    if (data.feedRemind.on && window.Notification && Notification.permission === 'default') Notification.requestPermission().catch(function () {});
     data.autoSave = $('autoSave').checked; save(); render(); });
   $('delBabyBtn').onclick = function () {
     var b = baby(); if (data.babies.length < 2) return;
@@ -544,12 +560,52 @@
     $('backupHint').textContent = lb ? '마지막 백업: ' + (d === 0 ? '오늘' : d + '일 전') : '아직 백업하지 않았어요';
     $('backupHint').classList.toggle('warn', !lb || d >= 14);
   }
-  function download(name, text, type) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type })); a.download = name; a.click(); }
+  function download(name, text, type) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+  // 아이폰: 공유 시트(AirDrop·카카오톡·파일에 저장)로 보내기, 안 되면 다운로드
+  function shareFile(name, text, type) {
+    try {
+      var f = new File([text], name, { type: type });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) {
+        return navigator.share({ files: [f], title: name }).catch(function (e) { if (e && e.name !== 'AbortError') download(name, text, type); });
+      }
+    } catch (e) {}
+    download(name, text, type);
+  }
   $('exportBtn').onclick = function () {
     var rows = [['시간', '종류', '내용', '원문']].concat(myRecs().sort(function (a, b) { return new Date(b.time) - new Date(a.time); }).map(function (r) { return [r.time, TYPE_NAME[r.type] || r.type, BabyParser.describe(r), r.raw || '']; }));
-    download('baby-records.csv', '﻿' + rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\n'), 'text/csv');
+    shareFile('baby-records-' + dayKey(new Date()) + '.csv', '﻿' + rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\n'), 'text/csv');
   };
-  $('backupBtn').onclick = function () { data.lastBackup = new Date().toISOString(); save(); updateBackupHint(); download('baby-backup-' + dayKey(new Date()) + '.json', JSON.stringify(data), 'application/json'); };
+  $('backupBtn').onclick = function () { data.lastBackup = new Date().toISOString(); save(); updateBackupHint(); shareFile('baby-backup-' + dayKey(new Date()) + '.json', JSON.stringify(data), 'application/json'); };
+  var importing = null;
+  // 다른 폰의 백업을 합치기: 같은 아기(같은 ID 또는 같은 이름)로 묶고, 이미 있는 기록은 건너뜀
+  function mergeData(d) {
+    var map = {}, addedRecs = 0, addedBabies = 0;
+    d.babies.forEach(function (ib) {
+      var hit = data.babies.filter(function (b) { return b.id === ib.id; })[0] ||
+        data.babies.filter(function (b) { return b.name.trim() === String(ib.name || '').trim(); })[0];
+      if (!hit) { hit = { id: data.babies.some(function (b) { return b.id === ib.id; }) ? uid() : ib.id, name: ib.name || '아기', birth: ib.birth || '', sex: ib.sex || '' }; data.babies.push(hit); addedBabies++; }
+      else { if (!hit.birth && ib.birth) hit.birth = ib.birth; if (!hit.sex && ib.sex) hit.sex = ib.sex; }
+      map[ib.id] = hit.id;
+    });
+    var ids = {}, sig = {};
+    data.records.forEach(function (r) { ids[r.id] = 1; sig[r.babyId + '|' + r.type + '|' + r.time] = 1; });
+    d.records.forEach(function (r) {
+      var bid = map[r.babyId]; if (!bid) return;
+      var k = bid + '|' + r.type + '|' + r.time; if (ids[r.id] || sig[k]) return;
+      var c = JSON.parse(JSON.stringify(r)); c.babyId = bid; if (!c.id) c.id = uid();
+      data.records.push(c); ids[c.id] = 1; sig[k] = 1; addedRecs++;
+    });
+    Object.keys(d.vaccines || {}).forEach(function (ob) {
+      var bid = map[ob]; if (!bid) return; data.vaccines = data.vaccines || {}; var mine = data.vaccines[bid] || (data.vaccines[bid] = {});
+      Object.keys(d.vaccines[ob]).forEach(function (v) { if (!mine[v]) mine[v] = d.vaccines[ob][v]; });
+    });
+    return { recs: addedRecs, babies: addedBabies };
+  }
+  $('importDlg').addEventListener('close', function () {
+    var d = importing, how = $('importDlg').returnValue; importing = null; if (!d || (how !== 'merge' && how !== 'replace')) return;
+    if (how === 'merge') { var res = mergeData(d); save(); render(); skipSettingsSave = true; $('settings').close(); toast('합쳤어요: 새 기록 ' + res.recs + '건' + (res.babies ? ', 새 아기 ' + res.babies + '명' : '')); }
+    else { if (!d.babies.some(function (b) { return b.id === d.current; })) d.current = d.babies[0].id; data = withDefaults(d); save(); render(); skipSettingsSave = true; $('settings').close(); toast('백업으로 바꿨어요'); }
+  });
   $('restoreFile').onchange = function (e) {
     var f = e.target.files[0]; if (!f) return;
     var fr = new FileReader();
@@ -558,15 +614,17 @@
         var d = JSON.parse(fr.result);
         if (!Array.isArray(d.babies) || !d.babies.length || !Array.isArray(d.records)) throw 0;
         d.records = d.records.filter(function (r) { return r && r.type && !isNaN(new Date(r.time)); });
-        ask('현재 기록을 모두 지우고 백업(' + d.records.length + '건)으로 복원할까요?', '복원').then(function (yes) {
-          if (!yes) return;
-          if (!d.babies.some(function (b) { return b.id === d.current; })) d.current = d.babies[0].id;
-          data = withDefaults(d); save(); render(); skipSettingsSave = true; $('settings').close(); toast('복원했어요');
-        });
+        importing = d;
+        $('importMsg').textContent = '백업 파일: 아기 ' + d.babies.map(function (b) { return b.name; }).join(', ') + ' · 기록 ' + d.records.length + '건';
+        $('importDlg').showModal();
       } catch (x) { toast('올바른 백업 파일이 아니에요'); }
     };
     fr.readAsText(f); e.target.value = '';
   };
+
+  // 아이폰 Safari: 홈 화면에 추가 안내 (알림·데이터 보관을 위해 필요)
+  if (IOS && !STANDALONE && localStorage.getItem('baby-tracker:installTip') !== 'off') $('installTip').hidden = false;
+  $('installTip').onclick = function (e) { if (e.target.id === 'installClose') { $('installTip').hidden = true; try { localStorage.setItem('baby-tracker:installTip', 'off'); } catch (x) {} } };
 
   render();
   setInterval(function () {   // 타이머·경과시간 갱신
