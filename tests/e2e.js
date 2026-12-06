@@ -153,6 +153,12 @@ server.listen(0, async () => {
     assert.ok(await p.isVisible('#siriDiag')); assert.match(await p.getAttribute('#siriDiag', 'href'), /DOWN\/exec\?key=k3y&action=ping/); ok('Siri 수신함: 실패 원인 + 진단 링크');
     await p.fill('#siriUrl', GS); await p.click('#siriTest'); await p.waitForFunction(() => /연결됨/.test(document.getElementById('siriStatus').textContent));
     assert.ok(!(await p.isVisible('#siriDiag')));
+    await p.click('#scHelpBtn'); const sc = await p.innerText('#scSteps');
+    assert.match(sc, /입력 요청/); assert.match(sc, /URL 콘텐츠 가져오기/); assert.match(sc, /텍스트 말하기/); assert.ok(sc.includes(GS)); assert.ok(sc.includes('k3y'));
+    await p.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url.replace(/\/$/, '') });
+    await p.click('#scSteps [data-label="웹 앱 주소"]'); assert.equal(await p.evaluate(() => navigator.clipboard.readText()), GS);
+    if (SHOTS) await p.screenshot({ path: SHOTS + '/shortcut-help.png' });
+    await p.click('#scHelp button[value=close]'); ok('단축어 만들기 도우미: 내 주소·키 + 복사');
     await p.click('#settings button[value=close]'); await p.waitForTimeout(300);
 
     await p.click('[data-tab=info]');

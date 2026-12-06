@@ -137,6 +137,7 @@
   <label>웹 앱 주소 <input id="siriUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
   <label>비밀 키 <input id="siriKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
   <div class="row" style="justify-content:space-between;align-items:center"><span id="siriStatus" class="hint"></span><button type="button" id="siriTest" class="ghost">연결 확인</button></div>
+  <button type="button" id="scHelpBtn" class="wide">📱 단축어 만들기 도우미 (3단계)</button>
   <a id="siriDiag" class="hint diag" target="_blank" rel="noopener" hidden>🔎 원인 찾기: 브라우저에서 직접 열어 보기 → <b>{"ok":true,"pong":true}</b>가 보이면 서버는 정상, Google 로그인·오류 화면이 보이면 배포 설정 문제예요</a>
   <h2 style="margin-top:14px">수유 알림</h2>
   <label class="check"><input id="frOn" type="checkbox"> 수유 시간이 되면 알려주기</label>
@@ -147,7 +148,7 @@
   <div class="row"><button type="button" id="exportBtn" class="ghost">CSV</button><button type="button" id="backupBtn" class="ghost">백업 보내기</button><label class="filebtn ghost">불러오기<input id="restoreFile" type="file" accept=".json,application/json" hidden></label></div>
   <p id="backupHint" class="hint"></p>
   <div class="row"><button type="button" id="delBabyBtn" class="danger">이 아기 삭제</button><button value="close">닫기</button></div>
-  <p class="hint">기록은 이 기기의 브라우저에만 저장돼요. 기기를 바꿀 땐 백업 후 복원하세요.<br>말로 기록하는 육아일기 v1.2.1</p>
+  <p class="hint">기록은 이 기기의 브라우저에만 저장돼요. 기기를 바꿀 땐 백업 후 복원하세요.<br>말로 기록하는 육아일기 v1.3.0</p>
 </form></dialog>
 
 <dialog id="vaxDlg"><form method="dialog">
@@ -162,6 +163,13 @@
   <p id="importMsg"></p>
   <p class="hint"><b>합치기</b>: 지금 기록은 그대로 두고 없는 기록만 더해요. 배우자 폰의 기록을 가져올 때 쓰세요.<br><b>바꾸기</b>: 지금 기록을 지우고 백업 내용으로 바꿔요.</p>
   <div class="row"><button value="no" class="ghost">취소</button><button value="replace" class="danger">바꾸기</button><button value="merge">합치기</button></div>
+</form></dialog>
+
+<dialog id="scHelp"><form method="dialog">
+  <h2>📱 “아기 기록” 단축어 만들기</h2>
+  <p class="hint">아이폰 <b>단축어</b> 앱에서 따라 하세요. 이 창의 <b>복사</b> 버튼으로 값을 복사해 붙여넣으면 돼요. (iOS 18 기준 · 버전에 따라 글자가 조금 다를 수 있어요)</p>
+  <div id="scSteps"></div>
+  <div class="row"><button value="close">닫기</button></div>
 </form></dialog>
 
 <dialog id="ask"><form method="dialog">

@@ -1,12 +1,13 @@
 {
   "name": "baby-tracker-app",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "private": true,
   "scripts": {
     "test": "node tests/parser.test.js && node tests/who.test.js && node tests/vaccines.test.js && node tests/inbox.test.js && node tests/info.test.js",
     "start": "python3 -m http.server 8080",
     "e2e": "node tests/e2e.js",
-    "build:gs": "node tools/build-gs.js"
+    "build:gs": "node tools/build-gs.js",
+    "build:shortcut": "python3 tools/build-shortcut.py"
   },
   "description": "말로 기록하는 육아일기 (PWA)"
 }

@@ -722,6 +722,35 @@
       .catch(function (e) { inbox().err = inboxErr(e); save(); toast('Siri 수신함 연결 실패'); })
       .then(updateInboxStatus);
   };
+  // ----- 단축어 만들기 도우미 -----
+  function copyText(t, label) {
+    function fallback() { var ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, t.length); var ok = false; try { ok = document.execCommand('copy'); } catch (e) {} ta.remove(); return ok; }
+    var done = function () { toast((label || '') + ' 복사했어요. 단축어에서 붙여넣기 하세요'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, function () { if (fallback()) done(); else toast('복사하지 못했어요. 길게 눌러 직접 복사해 주세요'); });
+    else if (fallback()) done(); else toast('복사하지 못했어요. 길게 눌러 직접 복사해 주세요');
+  }
+  function renderShortcutHelp() {
+    readInboxFields(); var c = inbox(), url = c.url || '', key = c.key || '';
+    function cp(v, label, ph) { return v ? '<span class="cpv">' + esc(v) + '</span><button type="button" class="small cp" data-copy="' + esc(v) + '" data-label="' + esc(label) + '">복사</button>' : '<span class="cpv miss">' + ph + '</span>'; }
+    var steps = [
+      ['단축어 만들기', '<b>단축어</b> 앱 → <b>단축어</b> 탭 → 오른쪽 위 <b>＋</b><br>맨 위 <b>“새로운 단축어”</b>를 누르고 <b>이름 변경</b> → <code>아기 기록</code><br><small>이 이름이 그대로 Siri를 부르는 말이 돼요.</small>'],
+      ['① 입력 요청', '아래 <b>동작 검색</b>에 <code>입력 요청</code> → 눌러서 추가<br>파란 글씨 <b>프롬프트</b>를 누르고 입력: ' + cp('무엇을 기록할까요?', '질문 문장') + '<br><small>“텍스트”는 그대로 두세요. Siri로 실행하면 Siri가 이 질문을 소리 내어 묻고 대답을 받아 적어요.</small>'],
+      ['② URL 콘텐츠 가져오기', '<b>동작 검색</b>에 <code>URL 콘텐츠 가져오기</code> → 추가<br>파란 글씨 <b>URL</b>을 누르고 웹 앱 주소 붙여넣기:<br>' + cp(url, '웹 앱 주소', '⚠ 먼저 설정에 웹 앱 주소를 넣어 주세요') +
+        '<br>동작 카드 오른쪽의 <b>⌄ / ›</b>(더 보기)를 눌러 펼친 뒤:<ul class="tips"><li><b>방법</b>: GET → <b>POST</b></li><li><b>요청 본문</b>: <b>JSON</b> (기본값)</li>' +
+        '<li><b>＋ 새로운 필드 추가</b> → <b>텍스트</b>를 3번 해서 아래처럼 채워요<table class="kv"><tr><th>키</th><th>값</th></tr>' +
+        '<tr><td><code>key</code></td><td>' + cp(key, '비밀 키', '⚠ 비밀 키를 먼저 넣어 주세요') + '</td></tr>' +
+        '<tr><td><code>text</code></td><td>값 칸을 누르면 키보드 위에 뜨는 <b>제공된 입력</b>(①의 결과)을 선택</td></tr>' +
+        '<tr><td><code>who</code></td><td><code>아빠</code> 또는 <code>엄마</code></td></tr></table></li></ul>'],
+      ['③ 텍스트 말하기', '<b>동작 검색</b>에 <code>텍스트 말하기</code> → 추가<br>자동으로 <b>“URL의 콘텐츠 말하기”</b>로 이어져요. 아니라면 파란 칸을 누르고 <b>URL의 콘텐츠</b>를 고르세요.'],
+      ['시험 실행 (잠금 해제 상태에서)', '오른쪽 아래 <b>▶</b>를 눌러 실행 → “분유 120 먹었어” 입력 → <b>“분유 120ml, 기록했어요.”</b>라고 읽어주면 성공!<br>처음 실행 때 <b>“script.google.com에 연결 허용?”</b>이 나오면 <b>항상 허용</b>. (잠금 화면에서 막히지 않게 미리 허용)'],
+      ['Siri 설정', '<b>설정 → Siri</b>(또는 Apple Intelligence 및 Siri) → <b>“시리야” 듣기</b> 켜기, <b>잠겨 있을 때 Siri 허용</b> 켜기<br>이제 <b>“시리야, 아기 기록”</b>!'],
+      ['아내 폰에 보내기', '단축어 앱에서 <b>아기 기록</b>을 길게 누르기 → <b>공유</b> → <b>iCloud 링크 복사</b> → 카카오톡으로 보내기<br>아내 폰에서 링크 열기 → <b>단축어 추가</b> → 편집에서 <code>who</code>만 <code>엄마</code>로.<br><small>링크에 비밀 키가 들어 있으니 둘이서만 주고받으세요.</small>']
+    ];
+    $('scSteps').innerHTML = steps.map(function (st, i) { return '<div class="scstep"><div class="n">' + (i + 1) + '</div><div><b class="t">' + st[0] + '</b><div>' + st[1] + '</div></div></div>'; }).join('');
+  }
+  $('scHelpBtn').onclick = function () { renderShortcutHelp(); $('scHelp').showModal(); };
+  $('scSteps').onclick = function (e) { var b = e.target.closest('[data-copy]'); if (b) copyText(b.dataset.copy, b.dataset.label); };
+
   var skipSettingsSave = false;
   $('settings').addEventListener('close', function () { if (skipSettingsSave) { skipSettingsSave = false; return; } var b = baby(); b.name = $('nameInput').value.trim() || b.name; b.birth = $('birthInput').value; b.sex = $('sexInput').value;
     readInboxFields();

@@ -132,3 +132,13 @@ input[type=date]::-webkit-date-and-time-value,input[type=datetime-local]::-webki
 dialog label{min-width:0}dialog form{min-width:0}
 a.diag{display:block;margin:4px 0 8px;line-height:1.5}
 #siriTest{white-space:nowrap;flex:none}
+/* 단축어 도우미 */
+#scHelpBtn{margin:8px 0}
+.scstep{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px;line-height:1.6}
+.scstep .n{flex:none;width:26px;height:26px;border-radius:50%;background:var(--pri);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;margin-top:2px}
+.scstep .t{display:block;margin-bottom:2px}.scstep small{color:var(--sub)}
+.scstep code{background:var(--bg);padding:1px 6px;border-radius:6px;font-size:14px}
+.cpv{display:inline-block;background:var(--bg);border:1px dashed var(--line);border-radius:8px;padding:2px 8px;margin:4px 6px 4px 0;word-break:break-all;font-family:ui-monospace,monospace;font-size:13px;max-width:100%}
+.cpv.miss{color:var(--bad);font-family:inherit;border-style:solid}
+button.cp{padding:2px 12px;min-height:30px;font-size:13px}
+table.kv{border-collapse:collapse;width:100%;margin-top:6px;font-size:14px}table.kv td,table.kv th{border:1px solid var(--line);padding:6px;text-align:left;vertical-align:top}

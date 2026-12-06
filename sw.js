@@ -1,5 +1,5 @@
 /* 오프라인 지원: 앱 파일은 캐시를 먼저 보여주고 뒤에서 최신 버전으로 갱신 (stale-while-revalidate) */
-const C = 'baby-v7';
+const C = 'baby-v8';
 const F = ['./', 'index.html', 'style.css', 'src/parser.js', 'src/who.js', 'src/vaccines.js', 'src/info.js', 'src/app.js', 'manifest.webmanifest',
   'icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(F))));

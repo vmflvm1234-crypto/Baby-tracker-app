@@ -65,14 +65,15 @@ function out_(o, cb) {
   return ContentService.createTextOutput(t).setMimeType(ContentService.MimeType.JSON);
 }
 function fail_(e) { return { ok: false, error: 'server', detail: String(e && e.message || e).slice(0, 200), say: '수신함에 문제가 있어요. 앱의 연결 확인을 눌러 주세요.' }; }
+function say_(t) { return ContentService.createTextOutput(String(t || '')).setMimeType(ContentService.MimeType.TEXT); }
 function doPost(e) {
-  var lock = LockService.getScriptLock();
+  var lock = LockService.getScriptLock(), body = {};
   try {
     lock.waitLock(10000);
-    var body = {};
     try { body = JSON.parse(e.postData.contents); } catch (x) { body = (e && e.parameter) || {}; }
-    return out_(inboxCore(getSheet_(), new Date(), function () { return Utilities.getUuid(); }).post(body));
-  } catch (err) { return out_(fail_(err)); }
+    var res = inboxCore(getSheet_(), new Date(), function () { return Utilities.getUuid(); }).post(body);
+    return body.fmt === 'json' ? out_(res) : say_(res.say);   // 단축어는 문장만 받아 바로 '텍스트 말하기'
+  } catch (err) { return body && body.fmt === 'json' ? out_(fail_(err)) : say_(fail_(err).say); }
   finally { try { lock.releaseLock(); } catch (x) {} }
 }
 function doGet(e) {
