@@ -32,3 +32,7 @@ t('유축', () => { const r = P.parse('유축 100ml 했어', now); assert.equal(
 t('모유 좌우', () => { assert.equal(P.parse('왼쪽 모유 10분 먹었어', now).side, 'left'); });
 t('머리둘레', () => { assert.equal(P.parse('몸무게 7kg 머리둘레 42', now).headCm, 42); });
 console.log('extra tests passed');
+t('알림 예약', () => { const r = P.parse('4시간 뒤에 해열제 알려줘', now); assert.equal(r.type, 'reminder'); assert.equal(r.note, '해열제'); assert.equal(Math.round((new Date(r.time) - now) / 60000), 240); });
+t('알림 예약 분', () => { const r = P.parse('30분 후에 기저귀 확인 알려줘', now); assert.equal(Math.round((new Date(r.time) - now) / 60000), 30); assert.equal(r.note, '기저귀 확인'); });
+t('알림 예약 한 시간 반', () => { assert.equal(Math.round((new Date(P.parse('한 시간 반 뒤 수유 알림', now).time) - now) / 60000), 90); });
+console.log('reminder tests passed');

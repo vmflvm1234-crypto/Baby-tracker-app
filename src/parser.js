@@ -74,6 +74,15 @@
     var rec = { time: time.date.toISOString(), raw: String(raw).trim() };
     var m;
 
+    // 알림 예약: "4시간 뒤에 해열제 알려줘", "30분 후 알림"
+    if (/(알려|알림)/.test(text) && (m = text.match(/(\d+(?:\.\d+)?|한|두|세|네|다섯|여섯)\s*(시간|분)\s*(반\s*)?(?:뒤|후)/))) {
+      var q = /^\d/.test(m[1]) ? parseFloat(m[1]) : NATIVE_HOUR[m[1]];
+      var addMin = m[2] === '시간' ? q * 60 + (m[3] ? 30 : 0) : q;
+      rec.type = 'reminder';
+      rec.time = new Date(now.getTime() + addMin * 60000).toISOString();
+      rec.note = text.replace(m[0], '').replace(/(?:에|에는)?\s*(?:알려\s*줘|알려\s*주세요|알려|알림\s*(?:해\s*줘|설정)?)\s*$/, '').replace(/^\s*에\s*/, '').trim() || '알림';
+      rec.ok = true; return rec;
+    }
     if ((m = text.match(/^(?:메모|기록)\s*[:,]?\s*(.+)$/))) {
       rec.type = 'memo'; rec.note = m[1]; rec.ok = true; return rec;
     }
@@ -165,6 +174,7 @@
       case 'play': return (r.note || '놀이') + (r.minutes ? ' ' + r.minutes + '분' : '');
       case 'hospital': return '병원 · ' + (r.note || '진료');
       case 'memo': return '메모: ' + r.note;
+      case 'reminder': return '알림 예약: ' + r.note;
       case 'temp': return '체온 ' + r.value + '℃';
       case 'growth':
         bits = [r.weightKg && '몸무게 ' + r.weightKg + 'kg', r.heightCm && '키 ' + r.heightCm + 'cm', r.headCm && '머리둘레 ' + r.headCm + 'cm'];

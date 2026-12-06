@@ -10,7 +10,7 @@ button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line
 button.danger{background:var(--bad)}
 #menuBtn{background:transparent;color:var(--ink);font-size:22px;padding:4px 10px}
 section{background:var(--card);border-radius:18px;padding:14px;box-shadow:0 1px 3px #0001}
-#summary{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}
+#summary{display:block}
 #summary div b{display:block;font-size:20px}#summary div span{font-size:12px;color:var(--sub)}
 #voice{text-align:center}
 #micBtn{width:150px;height:150px;border-radius:50%;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:15px;box-shadow:0 6px 18px #f9731655}
@@ -68,3 +68,16 @@ svg.chart text{fill:var(--sub);font-size:10px}svg.chart .v{fill:var(--ink)}
 .avgrow{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)}
 .sumgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}.sumgrid b{display:block;font-size:19px}.sumgrid span{font-size:12px;color:var(--sub)}
 .chev{color:var(--sub)}
+.next{grid-column:1/-1;background:var(--bg);border-radius:12px;padding:8px;margin-top:4px;font-size:14px}.next b{color:var(--pri-d)}.next small{display:block;color:var(--sub);font-size:12px}
+.sechead{display:flex;justify-content:space-between;align-items:center}.sechead h2{margin:0}
+button.small{padding:4px 12px;min-height:34px;font-size:14px}
+.empty.small{padding:8px 0;font-size:14px}
+#alerts{background:#fef3c7;color:#78350f;display:grid;gap:8px}
+.alert{display:flex;align-items:center;gap:10px}.alert div{flex:1}.alert small{display:block}
+svg.chart .band1{fill:var(--line);opacity:.55}svg.chart .band2{fill:var(--line)}
+svg.chart .p50{fill:none;stroke:var(--sub);stroke-dasharray:4 3;stroke-width:1.2}
+.pct{margin:8px 0 0;font-size:14px}.pct small{display:block;color:var(--sub)}.pct .warn{color:var(--bad)}
+dialog select{display:block;width:100%;font:inherit;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px;margin-top:2px}
+#settings input[type=number]{display:block;width:100%;font:inherit;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+dialog{max-height:90vh;overflow:auto}
+#growthNote:empty{display:none}

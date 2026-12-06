@@ -20,6 +20,7 @@
   <!-- ===== 홈 ===== -->
   <div id="tab-home" class="tab">
     <section id="since" aria-label="마지막 기록"></section>
+    <section id="alerts" hidden></section>
     <section id="timers" hidden></section>
 
     <section id="voice">
@@ -38,6 +39,11 @@
     </section>
 
     <section id="grid" aria-label="빠른 기록"></section>
+
+    <section>
+      <div class="sechead"><h2>⏰ 알림</h2><button id="addRem" class="ghost small">+ 알림 추가</button></div>
+      <div id="reminders"></div>
+    </section>
 
     <section>
       <div class="datebar">
@@ -60,10 +66,12 @@
 
   <!-- ===== 성장 ===== -->
   <div id="tab-growth" class="tab" hidden>
+    <p id="growthNote" class="hint"></p>
     <section><h2>몸무게 (kg)</h2><div id="chW"></div></section>
     <section><h2>키 (cm)</h2><div id="chH"></div></section>
     <section><h2>머리둘레 (cm)</h2><div id="chHead"></div></section>
     <button class="wide" id="addGrowth">+ 성장 기록 추가</button>
+    <p class="hint">회색 띠: WHO 아동 성장 표준 3~97 백분위, 진한 띠: 15~85 백분위, 점선: 50 백분위(중앙값). 참고용이며 진단은 소아과와 상담하세요.</p>
   </div>
 </main>
 
@@ -87,6 +95,7 @@
   <h2 style="margin-top:16px">아기 추가</h2>
   <label>이름 <input id="newName" type="text" maxlength="10"></label>
   <label>생일 <input id="newBirth" type="date"></label>
+  <label>성별 <select id="newSex"><option value="">선택 안 함</option><option value="m">남아</option><option value="f">여아</option></select></label>
   <div class="row"><button type="button" id="addBaby">추가</button><button value="close" class="ghost">닫기</button></div>
 </form></dialog>
 
@@ -95,7 +104,14 @@
   <h2>설정</h2>
   <label>이름 <input id="nameInput" type="text" maxlength="10"></label>
   <label>생일 <input id="birthInput" type="date"></label>
+  <label>성별 <select id="sexInput"><option value="">선택 안 함</option><option value="m">남아</option><option value="f">여아</option></select></label>
   <label class="check"><input id="autoSave" type="checkbox"> 음성 입력 확인 없이 바로 저장</label>
+  <h2 style="margin-top:14px">수유 알림</h2>
+  <label class="check"><input id="frOn" type="checkbox"> 수유 시간이 되면 알려주기</label>
+  <label>간격 <select id="frMode"><option value="auto">자동 (최근 수유 간격 평균)</option><option value="fixed">직접 지정</option></select></label>
+  <label>직접 지정 간격 (시간) <input id="frHours" type="number" min="0.5" max="12" step="0.5"></label>
+  <div class="row"><button type="button" id="permBtn" class="ghost">알림 권한 허용</button></div>
+  <p class="hint">앱이 열려 있거나 백그라운드에 있을 때 알려 드려요. 앱을 완전히 닫았을 때의 푸시 알림은 서버가 필요해서 나중에 추가할 예정이에요.</p>
   <div class="row"><button type="button" id="exportBtn" class="ghost">CSV</button><button type="button" id="backupBtn" class="ghost">백업(JSON)</button><label class="filebtn ghost">복원<input id="restoreFile" type="file" accept="application/json" hidden></label></div>
   <div class="row"><button type="button" id="delBabyBtn" class="danger">이 아기 삭제</button><button value="close">닫기</button></div>
   <p class="hint">기록은 이 기기의 브라우저에만 저장돼요. 기기를 바꿀 땐 백업 후 복원하세요.</p>
@@ -103,6 +119,7 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="src/parser.js"></script>
+<script src="src/who.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>
