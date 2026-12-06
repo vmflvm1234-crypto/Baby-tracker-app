@@ -874,11 +874,22 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { checkAlarms(); render(); pullInbox(false); } });
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}   // 브라우저가 기록을 임의로 지우지 않도록 요청
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').then(function (reg) {
-      function offer(w) {   // 새 버전이 준비되면 알려주고 탭하면 적용
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+      function busy() { return listening || !!document.querySelector('dialog[open]') || !!$('textInput').value || !$('confirm').hidden; }
+      function offer(w) {   // 새 버전이 준비되면: 쓰는 중이 아니면 바로 적용, 아니면 알려주고 탭하면 적용
         if (!w || !navigator.serviceWorker.controller) return;
+        if (!busy()) { w.postMessage('skipWaiting'); return; }
         toast('새 버전이 있어요', function () { w.postMessage('skipWaiting'); }, '업데이트');
       }
+      function check() { try { reg.update(); } catch (e) {} }
+      // 홈 화면 앱은 다시 열 때 페이지를 새로 받지 않으므로, 앞으로 나올 때마다 새 버전 확인
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); });
+      setInterval(check, 30 * 60 * 1000);
+      $('updBtn').onclick = function () {
+        $('updBtn').disabled = true;
+        reg.update().then(function () { setTimeout(function () { $('updBtn').disabled = false; if (reg.waiting) reg.waiting.postMessage('skipWaiting'); else if (!reg.installing) toast('최신 버전이에요 (' + $('appVer').textContent + ')'); }, 1500); })
+          .catch(function () { $('updBtn').disabled = false; toast('확인하지 못했어요. 인터넷 연결을 확인해 주세요.'); });
+      };
       offer(reg.waiting);
       reg.addEventListener('updatefound', function () { var w = reg.installing; w.addEventListener('statechange', function () { if (w.state === 'installed') offer(w); }); });
     }).catch(function () {});
