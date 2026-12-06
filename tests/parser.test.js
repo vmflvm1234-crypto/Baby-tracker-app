@@ -24,3 +24,11 @@ t('이유식', () => { assert.equal(P.parse('이유식 먹었어 80g', now).type
 t('복수 기록', () => { const r = P.parseMany('분유 120ml 먹고 대변 봤어', now); assert.equal(r.length, 2); assert.equal(r[0].type, 'feed'); assert.equal(r[1].type, 'diaper'); });
 t('알 수 없음', () => { assert.equal(P.parse('날씨 좋다', now).ok, false); });
 console.log(n + ' tests passed');
+t('메모', () => { const r = P.parse('메모 오늘 처음 뒤집었어', now); assert.equal(r.type, 'memo'); assert.equal(r.note, '오늘 처음 뒤집었어'); });
+t('목욕', () => { assert.equal(P.parse('목욕 15분 했어', now).minutes, 15); });
+t('터미타임', () => { assert.equal(P.parse('터미타임 10분 했어', now).type, 'play'); });
+t('병원', () => { assert.equal(P.parse('예방접종 맞았어', now).type, 'hospital'); });
+t('유축', () => { const r = P.parse('유축 100ml 했어', now); assert.equal(r.type, 'pump'); assert.equal(r.amount, 100); });
+t('모유 좌우', () => { assert.equal(P.parse('왼쪽 모유 10분 먹었어', now).side, 'left'); });
+t('머리둘레', () => { assert.equal(P.parse('몸무게 7kg 머리둘레 42', now).headCm, 42); });
+console.log('extra tests passed');

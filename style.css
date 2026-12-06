@@ -21,7 +21,7 @@ section{background:var(--card);border-radius:18px;padding:14px;box-shadow:0 1px 
 #transcript.live{color:var(--ink);font-weight:600}
 #textForm{display:flex;gap:8px}
 #textInput,#nameInput{flex:1;font:inherit;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px;width:100%}
-#quick{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:10px}
+#quick-unused{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:10px}
 #quick button{background:var(--bg);color:var(--ink);border:1px solid var(--line);padding:6px 12px;min-height:36px;font-size:14px}
 #confirmList{list-style:none;padding:0;margin:0 0 10px}
 #confirmList li{padding:8px 0;border-bottom:1px solid var(--line)}#confirmList li.bad{color:var(--bad)}
@@ -35,5 +35,36 @@ dialog{border:0;border-radius:18px;padding:18px;background:var(--card);color:var
 dialog::backdrop{background:#0006}
 dialog label{display:block;margin:10px 0}dialog .check{display:flex;gap:8px;align-items:center}
 .hint{font-size:12px;color:var(--sub)}
-#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,40px);background:#222;color:#fff;padding:10px 16px;border-radius:20px;opacity:0;transition:.25s;pointer-events:none;max-width:90vw}
+#toast{position:fixed;left:50%;bottom:90px;z-index:10;transform:translate(-50%,40px);background:#222;color:#fff;padding:10px 16px;border-radius:20px;opacity:0;transition:.25s;pointer-events:none;max-width:90vw}
 #toast.show{opacity:1;transform:translate(-50%,0)}
+/* ---- v2 ---- */
+body{padding-bottom:84px}
+.tab[hidden],section[hidden],dialog [hidden]{display:none!important}
+.tab{display:grid;gap:14px}
+.who{background:transparent;color:var(--ink);padding:4px 8px;text-align:left}.who b{font-size:19px}.who small{color:var(--sub);margin:0 6px}
+#since{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center}
+#since div b{display:block;font-size:18px;color:var(--pri-d)}#since div span{font-size:12px;color:var(--sub)}
+#timers{display:grid;gap:8px}
+.timer{display:flex;align-items:center;gap:10px;background:var(--bg);border-radius:14px;padding:8px 12px}
+.timer .t{flex:1}.timer b{font-variant-numeric:tabular-nums;font-size:20px}.timer small{display:block;color:var(--sub)}
+#grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:12px}
+#grid button{background:var(--bg);color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 2px;font-size:12px;min-height:64px}
+#grid button span{font-size:24px}#grid button.run{outline:2px solid var(--bad)}
+.datebar{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.datebar button{padding:4px 16px;font-size:20px}
+#summary{margin-bottom:8px}
+#tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+#tabs button{flex:1;background:transparent;color:var(--sub);border-radius:0;display:flex;flex-direction:column;align-items:center;font-size:20px;line-height:1.2}
+#tabs button span{font-size:11px}#tabs button.on{color:var(--pri-d);font-weight:700}
+.item{cursor:pointer}
+button.wide{width:100%}
+.filebtn{display:inline-flex;align-items:center;padding:10px 16px;border-radius:12px;border:1px solid var(--line);cursor:pointer;min-height:44px}
+#sheetFields label,#babies label{display:block;margin:8px 0;font-size:14px;color:var(--sub)}
+#sheetFields input,#sheetFields select,#babies input,#settings input[type=text],#settings input[type=date]{display:block;width:100%;font:inherit;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px;margin-top:2px}
+.baby-opt{display:flex;gap:8px;margin:6px 0}.baby-opt button{flex:1;text-align:left}
+.baby-opt button.on{background:var(--pri-d)}
+svg.chart{width:100%;height:auto;display:block}
+svg.chart text{fill:var(--sub);font-size:10px}svg.chart .v{fill:var(--ink)}
+.avgrow{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)}
+.sumgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}.sumgrid b{display:block;font-size:19px}.sumgrid span{font-size:12px;color:var(--sub)}
+.chev{color:var(--sub)}

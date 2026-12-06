@@ -12,51 +12,94 @@
 </head>
 <body>
 <header>
-  <h1>🍼 <span id="babyName">아기</span> 육아기록</h1>
+  <button id="babyBtn" class="who" aria-label="아기 선택"><b id="babyName">아기</b><small id="babyAge"></small> ▾</button>
   <button id="menuBtn" aria-label="설정">⚙︎</button>
 </header>
 
 <main>
-  <section id="summary" aria-label="오늘 요약"></section>
+  <!-- ===== 홈 ===== -->
+  <div id="tab-home" class="tab">
+    <section id="since" aria-label="마지막 기록"></section>
+    <section id="timers" hidden></section>
 
-  <section id="voice">
-    <button id="micBtn" aria-label="음성으로 기록하기" aria-pressed="false">
-      <span class="mic">🎤</span>
-      <span id="micLabel">눌러서 말하기</span>
-    </button>
-    <p id="transcript" aria-live="polite">예) “분유 120 먹었어”, “30분 전에 대변 봤어”, “잠들었어”</p>
-    <form id="textForm" autocomplete="off">
-      <input id="textInput" type="text" placeholder="또는 직접 입력해서 기록" aria-label="직접 입력">
-      <button type="submit">기록</button>
-    </form>
-    <div id="quick"></div>
-  </section>
+    <section id="voice">
+      <button id="micBtn" aria-label="음성으로 기록하기" aria-pressed="false"><span class="mic">🎤</span><span id="micLabel">눌러서 말하기</span></button>
+      <p id="transcript" aria-live="polite">예) “분유 120 먹었어”, “30분 전에 대변 봤어”, “잠들었어”</p>
+      <form id="textForm" autocomplete="off">
+        <input id="textInput" type="text" placeholder="또는 직접 입력해서 기록" aria-label="직접 입력">
+        <button type="submit">기록</button>
+      </form>
+    </section>
 
-  <section id="confirm" hidden>
-    <h2>이렇게 기록할까요?</h2>
-    <ul id="confirmList"></ul>
-    <div class="row">
-      <button id="confirmNo" class="ghost">취소</button>
-      <button id="confirmYes">저장</button>
-    </div>
-  </section>
+    <section id="confirm" hidden>
+      <h2>이렇게 기록할까요?</h2>
+      <ul id="confirmList"></ul>
+      <div class="row"><button id="confirmNo" class="ghost">취소</button><button id="confirmYes">저장</button></div>
+    </section>
 
-  <section id="timeline" aria-label="기록 목록"></section>
+    <section id="grid" aria-label="빠른 기록"></section>
+
+    <section>
+      <div class="datebar">
+        <button id="dPrev" class="ghost" aria-label="전날">‹</button>
+        <b id="dLabel"></b>
+        <button id="dNext" class="ghost" aria-label="다음날">›</button>
+      </div>
+      <div id="summary"></div>
+      <div id="timeline"></div>
+    </section>
+  </div>
+
+  <!-- ===== 통계 ===== -->
+  <div id="tab-stats" class="tab" hidden>
+    <section><h2>수유량 (ml · 최근 7일)</h2><div id="chFeed"></div></section>
+    <section><h2>수면 (시간 · 최근 7일)</h2><div id="chSleep"></div></section>
+    <section><h2>기저귀 (횟수 · 최근 7일)</h2><div id="chDiaper"></div></section>
+    <section><h2>하루 평균</h2><div id="avg"></div></section>
+  </div>
+
+  <!-- ===== 성장 ===== -->
+  <div id="tab-growth" class="tab" hidden>
+    <section><h2>몸무게 (kg)</h2><div id="chW"></div></section>
+    <section><h2>키 (cm)</h2><div id="chH"></div></section>
+    <section><h2>머리둘레 (cm)</h2><div id="chHead"></div></section>
+    <button class="wide" id="addGrowth">+ 성장 기록 추가</button>
+  </div>
 </main>
 
-<dialog id="settings">
-  <form method="dialog">
-    <h2>설정</h2>
-    <label>아기 이름 <input id="nameInput" type="text" maxlength="10"></label>
-    <label class="check"><input id="autoSave" type="checkbox"> 확인 없이 바로 저장</label>
-    <div class="row">
-      <button type="button" id="exportBtn" class="ghost">CSV 내보내기</button>
-      <button type="button" id="clearBtn" class="danger">전체 삭제</button>
-    </div>
-    <div class="row"><button value="close">닫기</button></div>
-    <p class="hint">기록은 이 기기의 브라우저에만 저장돼요.</p>
-  </form>
-</dialog>
+<nav id="tabs">
+  <button data-tab="home" class="on">🏠<span>기록</span></button>
+  <button data-tab="stats">📊<span>통계</span></button>
+  <button data-tab="growth">📏<span>성장</span></button>
+</nav>
+
+<!-- 기록 추가/수정 시트 -->
+<dialog id="sheet"><form id="sheetForm" method="dialog">
+  <h2 id="sheetTitle"></h2>
+  <div id="sheetFields"></div>
+  <div class="row"><button type="button" id="sheetDel" class="danger" hidden>삭제</button><button type="button" id="sheetCancel" class="ghost">취소</button><button type="submit">저장</button></div>
+</form></dialog>
+
+<!-- 아기 선택 -->
+<dialog id="babies"><form method="dialog">
+  <h2>아기 선택</h2>
+  <div id="babyList"></div>
+  <h2 style="margin-top:16px">아기 추가</h2>
+  <label>이름 <input id="newName" type="text" maxlength="10"></label>
+  <label>생일 <input id="newBirth" type="date"></label>
+  <div class="row"><button type="button" id="addBaby">추가</button><button value="close" class="ghost">닫기</button></div>
+</form></dialog>
+
+<!-- 설정 -->
+<dialog id="settings"><form method="dialog">
+  <h2>설정</h2>
+  <label>이름 <input id="nameInput" type="text" maxlength="10"></label>
+  <label>생일 <input id="birthInput" type="date"></label>
+  <label class="check"><input id="autoSave" type="checkbox"> 음성 입력 확인 없이 바로 저장</label>
+  <div class="row"><button type="button" id="exportBtn" class="ghost">CSV</button><button type="button" id="backupBtn" class="ghost">백업(JSON)</button><label class="filebtn ghost">복원<input id="restoreFile" type="file" accept="application/json" hidden></label></div>
+  <div class="row"><button type="button" id="delBabyBtn" class="danger">이 아기 삭제</button><button value="close">닫기</button></div>
+  <p class="hint">기록은 이 기기의 브라우저에만 저장돼요. 기기를 바꿀 땐 백업 후 복원하세요.</p>
+</form></dialog>
 
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="src/parser.js"></script>
