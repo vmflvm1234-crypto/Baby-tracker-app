@@ -557,7 +557,7 @@
   // - 누를 때마다 새 인식기를 만들고 이전 것은 이벤트를 끊고 abort: 이전 세션이 마이크를 붙잡아 두 번째가 안 되는 문제
   // - stop 뒤 onend가 안 오는 iOS 버그 → 1.2초 감시 후 강제 종료(버튼이 '듣는 중'에 갇히지 않게)
   // - iOS는 연속 듣기 + 1.5초 조용하면 종료, 이전 세션 문장이 앞에 붙어 오면 잘라냄
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, recog = null, listening = false, sess = null, voiceFails = 0, lastHeard = '';
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, recog = null, listening = false, sess = null, voiceFails = 0, lastHeard = '', voiceOk = 0;
   function setMic(on) { listening = on; $('micBtn').classList.toggle('on', on); $('micBtn').setAttribute('aria-pressed', on); $('micLabel').textContent = on ? '듣는 중… (눌러서 끝내기)' : '눌러서 말하기'; }
   function voiceTip(msg, live) { $('transcript').textContent = msg; $('transcript').classList.toggle('live', !!live); }
   function killRecog(r) { if (!r) return; r.onaudiostart = r.onresult = r.onerror = r.onend = r.onstart = null; try { r.abort(); } catch (e) {} }
@@ -605,9 +605,15 @@
     clearTimeout(s0.max); clearTimeout(s0.quiet); clearTimeout(s0.dog);
     var r = s0.r; setTimeout(function () { if (recog === r) { killRecog(r); recog = null; } }, 0);
     var raw = (s0.final || s0.last).trim(), txt = clean(raw);
-    if (txt) { lastHeard = raw; voiceFails = 0; $('dictBtn').classList.remove('pulse'); handleText(txt); return; }
+    if (txt) { lastHeard = raw; voiceOk++; voiceFails = 0; $('dictBtn').classList.remove('pulse'); handleText(txt); return; }
     if (!s0.retry && !s0.err && Date.now() - s0.t0 < 1500) { setTimeout(function () { startVoice(true); }, 300); return; }
     if (s0.err === 'aborted') { voiceTip('다시 눌러 말해 주세요.'); return; }
+    var code = ' [' + (s0.log || '-') + ' ' + ((Date.now() - s0.t0) / 1000).toFixed(1) + 's' + (s0.err ? ' ' + s0.err : '') + ']';
+    // 아이폰 WebKit 버그: 한 페이지에서 음성 인식이 첫 번째만 되고 다음부터 소리를 못 받음 → 페이지를 새로 불러 초기화
+    if (IOS && voiceOk > 0 && ['not-allowed', 'service-not-allowed', 'network', 'aborted'].indexOf(s0.err) < 0) {
+      try { sessionStorage.setItem('voiceReload', JSON.stringify({ t: Date.now(), code: code })); } catch (e) {}
+      voiceTip('음성 인식을 다시 준비하는 중…'); setTimeout(function () { location.reload(); }, 150); return;
+    }
     voiceFails++;
     var why = {
       'not-allowed': '마이크 권한이 꺼져 있어요. 설정 › Safari › 마이크를 “허용”으로 바꿔 주세요.',
@@ -615,11 +621,17 @@
       'network': '음성 인식은 인터넷 연결이 필요해요.',
       'audio-capture': '마이크를 쓸 수 없어요. 통화 중이거나 다른 앱이 마이크를 쓰는지 확인해 주세요.'
     }[s0.err];
-    var code = ' [' + (s0.log || '-') + ' ' + ((Date.now() - s0.t0) / 1000).toFixed(1) + 's' + (s0.err ? ' ' + s0.err : '') + ']';
+    if (reloadedFor) code += ' R';
     voiceTip((why || '잘 듣지 못했어요. 버튼을 누르고 “띵” 소리 뒤 또박또박 말해 주세요.') +
       (voiceFails >= 2 ? ' 계속 안 되면 아래 ⌨️🎤 키보드 받아쓰기를 써 보세요.' : '') + code);
     if (voiceFails >= 2 || why) $('dictBtn').classList.add('pulse');
   }
+  var reloadedFor = null;
+  try { reloadedFor = JSON.parse(sessionStorage.getItem('voiceReload') || 'null'); sessionStorage.removeItem('voiceReload'); } catch (e) {}
+  if (reloadedFor && Date.now() - reloadedFor.t < 60000) {
+    voiceTip('🎤 음성 인식을 새로 준비했어요. 다시 눌러 말해 주세요.'); $('micBtn').classList.add('hint-pulse');
+    setTimeout(function () { $('micBtn').classList.remove('hint-pulse'); }, 6000);
+  } else reloadedFor = null;
   $('micBtn').onclick = function () { if (listening) stopVoice(); else startVoice(false); };
   $('dictBtn').onclick = function () { $('textInput').focus(); voiceTip('키보드의 🎤 버튼을 누르고 말한 뒤 ‘기록’을 누르세요.'); };
   document.addEventListener('visibilitychange', function () { if (document.hidden && sess) { var s0 = sess; s0.err = 'aborted'; killRecog(s0.r); finishVoice(s0); } });

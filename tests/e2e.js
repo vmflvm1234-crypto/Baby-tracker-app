@@ -206,6 +206,30 @@ server.listen(0, async () => {
     await said(/목욕/); assert.equal(await vp.evaluate(() => document.getElementById('micBtn').classList.contains('on')), false);
     assert.ok(await vp.evaluate(() => window.__srMade) >= 3); ok('아이폰 음성: 종료 신호가 없어도 세 번째 동작, 매번 새 인식기');
     await ctx2.close();
+
+    // 아이폰 홈 화면 앱 버그: 한 페이지에서 첫 번째만 되고 다음부터 소리를 못 받음 → 자동 새로고침 후 다시 됨
+    const ctx3 = await b.newContext({ ...devices['iPhone 15 Pro'] });
+    await ctx3.addInitScript(() => {
+      let pageOk = 0;
+      class FakeSR {
+        start() { this.running = true; setTimeout(() => {
+          if (pageOk >= 1) { this.running = false; this.onerror && this.onerror({ error: 'no-speech' }); this.onend && this.onend(); return; }
+          this.onaudiostart && this.onaudiostart(); pageOk++;
+          this.onresult && this.onresult({ results: [Object.assign([{ transcript: '분유 80 먹었어' }], { isFinal: true })] });
+        }, 50); }
+        stop() { if (!this.running) return; this.running = false; setTimeout(() => this.onend && this.onend(), 20); }
+        abort() { this.running = false; }
+      }
+      window.webkitSpeechRecognition = FakeSR; window.SpeechRecognition = FakeSR;
+    });
+    const wp = await ctx3.newPage(); await wp.goto(url);
+    const say3 = async () => { await wp.click('#micBtn'); await wp.waitForFunction(() => !document.getElementById('confirm').hidden, null, { timeout: 6000 }); await wp.click('#confirmYes'); };
+    await say3();
+    await Promise.all([wp.waitForNavigation({ timeout: 6000 }), wp.click('#micBtn')]);
+    assert.match(await wp.innerText('#transcript'), /다시 눌러/);
+    await say3(); assert.equal(await wp.evaluate(() => JSON.parse(localStorage.getItem('baby-tracker:v2')).records.filter(r => r.type === 'feed').length), 2);
+    ok('아이폰 음성: 두 번째에 소리를 못 받으면 새로고침해서 다시 준비');
+    await ctx3.close();
     console.log(n + ' e2e checks passed');
   } catch (e) { console.error(e); process.exitCode = 1; }
   finally { await b.close(); server.close(); }
