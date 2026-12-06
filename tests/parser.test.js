@@ -70,3 +70,35 @@ t('대소변 양', () => {
   const r = P.parse('똥 묽게 엄청 쌌어', now); assert.equal(r.size, 'large'); assert.equal(r.note, '묽음'); assert.equal(P.describe(r), '대변 많이 (묽음)');
 });
 console.log('feed/diaper tests passed');
+
+// 음성으로 말한 세부 내용이 빠지지 않는지 (이유식 메뉴·양, 대소변 양, 약 이름, 병원 사유, 음료)
+const D = (s) => P.describe(P.parseMany(s, now)[0]);
+const all = (s) => P.parseMany(s, now).map(P.describe).join(' + ');
+t('이유식 메뉴·양', () => {
+  assert.equal(D('이유식 소고기 미음 80그램 먹었어'), '이유식 소고기 미음 80g');
+  assert.equal(D('이유식 당근죽 50 먹었어'), '이유식 당근죽 50g');
+  assert.equal(D('이유식 소고기 브로콜리 70 먹었어요'), '이유식 소고기 브로콜리 70g');
+  assert.equal(D('오후 1시에 이유식 소고기 미음 80 먹었어요.'), '이유식 소고기 미음 80g');
+  assert.equal(D('아침에 이유식 쌀죽 두 숟가락'), '이유식 쌀죽 두 숟가락');
+  assert.equal(D('이유식 먹었어 양은 반 그릇'), '이유식 반 그릇');
+  assert.equal(D('이유식 120ml'), '이유식 120ml');
+  assert.equal(D('간식으로 바나나 먹었어'), '이유식 바나나 (간식)');
+  assert.equal(D('이유식 잘 먹었어요'), '이유식');
+});
+t('대소변 양 표현', () => {
+  assert.equal(D('대변 많음'), '대변 많이'); assert.equal(D('소변 양이 많다'), '소변 많이'); assert.equal(D('쉬 적음'), '소변 조금');
+  assert.equal(D('설사했어 많이'), '대변 많이 (묽음)'); assert.equal(D('소변 많이 대변 조금'), '소변 많이+대변 조금');
+  assert.equal(all('이유식 먹고 대변 많이 봤어'), '이유식 + 대변 많이');
+});
+t('양쪽 수유 시간 합산', () => { assert.equal(D('모유 왼쪽 10분 오른쪽 10분'), '모유 양쪽 20분 (왼 10·오 10)'); });
+t('약 이름·용량', () => {
+  assert.equal(D('해열제 챔프 3ml 먹였어'), '투약 (해열제 챔프 3ml)'); assert.equal(D('비타민D 한 방울'), '투약 (비타민D 1방울)');
+  assert.equal(D('감기약 2ml 먹였어'), '투약 (감기약 2ml)');
+});
+t('병원 사유', () => {
+  assert.equal(D('예방접종 맞았어 B형간염'), '병원 · 예방접종 · B형간염'); assert.equal(D('병원 다녀왔어 감기'), '병원 · 감기');
+  assert.equal(D('영유아 검진 받았어'), '병원 · 영유아 검진'); assert.equal(D('병원 다녀왔어'), '병원 · 진료');
+});
+t('음료는 분유가 아님', () => { assert.equal(D('보리차 50ml 먹었어'), '보리차 50ml'); assert.equal(D('물 30 먹었어'), '물 30ml'); assert.equal(P.parse('분유 120 먹었어', now).type, 'feed'); });
+t('수면 짧은 시간 표시', () => { assert.equal(D('낮잠 40분 잤어'), '수면 40분'); assert.equal(D('낮잠 1시간 30분 잤어'), '수면 1시간 30분'); });
+console.log('detail tests passed');

@@ -277,6 +277,16 @@ server.listen(0, async () => {
     await kp.route('https://script.google.com/**', r => r.fulfill({ contentType: 'application/json', body: '{"ok":true,"items":[],"cursor":0}' }));
     await kp.reload(); assert.ok(await kp.isVisible('#scRunBtn')); ok('아이폰: 수신함이 연결되면 Siri 단축어로 말하기 버튼');
     await ctx4.close();
+
+    // 수유 타이머를 켜 둔 채 잊으면 알림 → 중지하면 실제 시간 고치기 화면
+    const ctx5 = await b.newContext(); const fp = await ctx5.newPage();
+    await fp.addInitScript(() => { if (!localStorage.getItem('baby-tracker:v2')) localStorage.setItem('baby-tracker:v2', JSON.stringify({ babies: [{ id: 'b1', name: '하늘', birth: '' }], current: 'b1', records: [], timers: { b1: { left: new Date(Date.now() - 50 * 60000).toISOString() } } })); });
+    await fp.goto(url); await fp.waitForSelector('#alerts .alert', { timeout: 20000 });
+    assert.match(await fp.innerText('#alerts'), /모유 왼쪽 타이머가 50분째/); assert.match(await fp.innerText('#timers'), /잊으셨나요/);
+    await fp.click('[data-stop="left"]'); assert.ok(await fp.isVisible('#sheet')); assert.equal(await fp.inputValue('[name=minutes]'), '50');
+    await fp.fill('[name=minutes]', '15'); await fp.click('#sheetForm button[type=submit]'); assert.match(await fp.innerText('#timeline'), /모유 왼쪽 15분/);
+    ok('켜 둔 채 잊은 수유 타이머 알림 → 중지 후 실제 시간으로 고치기');
+    await ctx5.close();
     console.log(n + ' e2e checks passed');
   } catch (e) { console.error(e); process.exitCode = 1; }
   finally { await b.close(); server.close(); }

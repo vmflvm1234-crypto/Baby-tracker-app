@@ -2,8 +2,8 @@
   'use strict';
   var KEY = 'baby-tracker:v2', OLD = 'baby-tracker:v1', OLDS = 'baby-tracker:settings';
   var $ = function (id) { return document.getElementById(id); };
-  var ICON = { feed: '🍼', pump: '🥛', solid: '🥣', sleep: '😴', diaper: '🧷', bath: '🛁', play: '🧸', hospital: '🏥', memo: '📝', temp: '🌡️', growth: '📏', medicine: '💊', reminder: '⏰' };
-  var TYPE_NAME = { feed: '수유', pump: '유축', solid: '이유식', sleep: '수면', diaper: '기저귀', bath: '목욕', play: '놀이', hospital: '병원', memo: '메모', temp: '체온', growth: '성장', medicine: '투약', reminder: '알림' };
+  var ICON = { drink: '🥤', feed: '🍼', pump: '🥛', solid: '🥣', sleep: '😴', diaper: '🧷', bath: '🛁', play: '🧸', hospital: '🏥', memo: '📝', temp: '🌡️', growth: '📏', medicine: '💊', reminder: '⏰' };
+  var TYPE_NAME = { drink: '음료', feed: '수유', pump: '유축', solid: '이유식', sleep: '수면', diaper: '기저귀', bath: '목욕', play: '놀이', hospital: '병원', memo: '메모', temp: '체온', growth: '성장', medicine: '투약', reminder: '알림' };
 
   // ---------- 저장소 ----------
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
@@ -18,7 +18,7 @@
   }
   function withDefaults(d) {
     d.timers = d.timers || {}; d.records = d.records || []; d.reminders = d.reminders || [];
-    d.feedRemind = Object.assign({ on: false, mode: 'auto', hours: 3 }, d.feedRemind || {}); d.feedNotified = d.feedNotified || {};
+    d.feedRemind = Object.assign({ on: false, mode: 'auto', hours: 3 }, d.feedRemind || {}); d.feedNotified = d.feedNotified || {}; d.timerRemind = Object.assign({ on: true, minutes: 40 }, d.timerRemind || {}); d.timerNotified = d.timerNotified || {};
     return d;
   }
   var data = loadData();
@@ -113,7 +113,8 @@
   }
   function isTimerRec(r) { return /^(sleep|feed)_(start|end)$/.test(r.type); }
   function finishTimer(name) {
-    var start = myTimers()[name], r = stopTimer(name); if (!r) return; save(); render();
+    var start = myTimers()[name], forgot = timerLong(name, start), r = stopTimer(name); if (!r) return; save(); render();
+    if (forgot && name !== 'formula') { openSheet(r.type, r); toast('오래 켜져 있던 타이머예요. 실제 ' + (name === 'sleep' ? '잔' : '먹은') + ' 시간으로 고쳐 주세요'); return; }
     if (name === 'formula') { openSheet('feed', r); setTimeout(function () { var a = document.querySelector('#sheetFields [name=amount]'); if (a) a.focus(); }, 50); }   // 분유는 끝나면 양 입력
     toast(BabyParser.describe(r) + ' 저장됨', function () {   // 실수로 멈춘 경우: 기록 삭제 + 타이머 복구
       data.records = data.records.filter(function (x) { return x.id !== r.id; }); myTimers()[name] = start; save(); render();
@@ -203,6 +204,21 @@
       data.feedNotified[b.id] = n.last; changed = true;
       if (now - n.at < 3 * 3600000) notify('🍼 수유 시간이에요', (multi ? b.name + ' · ' : '') + '마지막 수유 ' + ago(now - n.last));
     });
+    // 켜 둔 채 잊은 타이머: 수유는 설정한 분(기본 40분)마다 최대 3번, 수면은 12시간 넘으면 1번
+    data.babies.forEach(function (b) {
+      var t = (data.timers || {})[b.id] || {};
+      Object.keys(t).forEach(function (n) {
+        var feed = n !== 'sleep'; if (feed && !data.timerRemind.on) return;
+        var lim = feed ? data.timerRemind.minutes * 60000 : 12 * 3600000, el = now - new Date(t[n]).getTime(), key = b.id + ':' + n + ':' + t[n];
+        var due = Math.floor(el / lim), done = data.timerNotified[key] || 0;
+        if (due < 1 || due <= done || done >= (feed ? 3 : 1)) return;
+        data.timerNotified[key] = due; changed = true;
+        notify(TIMER_LABEL[n] + ' 타이머가 ' + dur(el / 60000).trim() + '째 켜져 있어요', (multi ? b.name + ' · ' : '') + (feed ? '끝났다면 “중지·저장”을 누르거나 “' + (n === 'formula' ? '분유' : '모유') + ' 끝”이라고 말해 주세요. 저장 뒤 실제 시간으로 고칠 수 있어요.' : '깼다면 “중지·저장”을 눌러 주세요.'));
+      });
+    });
+    Object.keys(data.timerNotified).forEach(function (k) {   // 끝난 타이머 기록 정리
+      var a = k.split(':'), t = (data.timers || {})[a[0]] || {}; if (t[a[1]] !== a.slice(2).join(':')) { delete data.timerNotified[k]; changed = true; }
+    });
     var cut = now - 7 * 864e5, before = data.reminders.length;   // 지난 알림은 7일 뒤 정리
     data.reminders = data.reminders.filter(function (r) { return !r.fired || new Date(r.time).getTime() > cut; });
     if (changed || before !== data.reminders.length) { save(); if (tab === 'home') { renderReminders(); renderSince(); } }
@@ -215,11 +231,12 @@
   }
 
   var TIMER_LABEL = { sleep: '😴 수면', left: '🤱 모유 왼쪽', right: '🤱 모유 오른쪽', breast: '🤱 모유', formula: '🍼 분유' };
+  function timerLong(n, start) { return Date.now() - new Date(start) > (n === 'sleep' ? 12 * 3600000 : data.timerRemind.minutes * 60000); }
   function renderTimers() {
     var t = myTimers(), names = Object.keys(t);
     $('timers').hidden = !names.length;
     $('timers').innerHTML = names.map(function (n) {
-      var long = Date.now() - new Date(t[n]) > (n === 'sleep' ? 14 : 1.5) * 3600000;
+      var long = timerLong(n, t[n]);
       return '<div class="timer' + (long ? ' long' : '') + '"><div class="t"><small>' + TIMER_LABEL[n] + ' · ' + dayLabel(new Date(t[n])).replace(/ · .*/, '') + ' ' + fmtTime(t[n]) + ' 시작' + (long ? ' · ⚠ 켜둔 채 잊으셨나요?' : '') + '</small><b data-timer="' + n + '">' + clock(Date.now() - new Date(t[n])) + '</b></div>' +
         '<button data-stop="' + n + '">중지·저장</button><button class="ghost" data-cancel="' + n + '">취소</button></div>';
     }).join('');
@@ -586,7 +603,8 @@
   var FIELDS = {
     feed: [['method', '종류', 'sel', [['formula', '분유'], ['breast', '모유'], ['pumped', '유축 수유']]], ['amount', '양 (ml)', 'num'], ['minutes', '시간 (분)', 'num'], ['side', '모유 방향', 'sel', [['', '-'], ['left', '왼쪽'], ['right', '오른쪽'], ['both', '양쪽']]]],
     pump: [['amount', '양 (ml)', 'num'], ['minutes', '시간 (분)', 'num'], ['side', '방향', 'sel', [['', '-'], ['left', '왼쪽'], ['right', '오른쪽'], ['both', '양쪽']]]],
-    solid: [['note', '메뉴', 'text'], ['amount', '양 (g)', 'num']],
+    solid: [['note', '메뉴', 'text'], ['amount', '양', 'num'], ['unit', '단위', 'sel', [['', 'g'], ['ml', 'ml']]], ['portion', '양 (그릇·숟가락 등)', 'text']],
+    drink: [['note', '종류 (물/보리차 등)', 'text'], ['amount', '양 (ml)', 'num']],
     sleep: [['minutes', '잔 시간 (분)', 'num', null, true]],
     diaper: [['kind', '종류', 'sel', [['pee', '소변'], ['poop', '대변'], ['both', '소변+대변']]], ['size', '양', 'sel', [['', '-'], ['small', '조금'], ['normal', '보통'], ['large', '많이']]], ['note', '상태 (묽음/단단함 등)', 'text']],
     bath: [['minutes', '시간 (분)', 'num']], play: [['note', '활동 (터미타임 등)', 'text'], ['minutes', '시간 (분)', 'num']],
@@ -877,6 +895,7 @@
     if (!window.Notification) { toast('이 브라우저는 알림을 지원하지 않아요. 앱 안 배너로 알려 드릴게요.'); return; }
     Notification.requestPermission().then(function (p) { updatePerm(); toast(p === 'granted' ? '알림이 허용됐어요' : '알림이 차단됐어요. 앱 안 배너로만 알려 드릴게요.'); }).catch(function () { toast('알림 권한을 요청할 수 없어요'); });
   };
+  $('trOn').onchange = function () { if ($('trOn').checked && window.Notification && Notification.permission === 'default') $('permBtn').click(); };
   $('frOn').onchange = function () { if ($('frOn').checked && window.Notification && Notification.permission === 'default') $('permBtn').click(); };
   function updatePerm() {
     if (IOS && !STANDALONE) { $('permBtn').textContent = '홈 화면에 추가한 앱에서 허용할 수 있어요'; $('permBtn').disabled = true; return; }
@@ -903,7 +922,7 @@
     save(); render(); $('babies').close(); toast(n + ' 추가됨');
   };
   $('menuBtn').onclick = function () { var b = baby(); $('siriUrl').value = inbox().url || ''; $('siriKey').value = inbox().key || ''; $('scName').value = inbox().scName || ''; updateInboxStatus(); $('nameInput').value = b.name; $('birthInput').value = b.birth || ''; $('sexInput').value = b.sex || '';
-    $('frOn').checked = data.feedRemind.on; $('frMode').value = data.feedRemind.mode; $('frHours').value = data.feedRemind.hours; updatePerm(); updateBackupHint(); $('autoSave').checked = !!data.autoSave; $('delBabyBtn').hidden = data.babies.length < 2; $('settings').showModal(); };
+    $('frOn').checked = data.feedRemind.on; $('trOn').checked = data.timerRemind.on; $('trMin').value = data.timerRemind.minutes; $('frMode').value = data.feedRemind.mode; $('frHours').value = data.feedRemind.hours; updatePerm(); updateBackupHint(); $('autoSave').checked = !!data.autoSave; $('delBabyBtn').hidden = data.babies.length < 2; $('settings').showModal(); };
   function readInboxFields() {
     var c = inbox(), u = $('siriUrl').value.replace(/\s+/g, ''), k = $('siriKey').value.trim();
     c.scName = $('scName').value.trim();
@@ -957,7 +976,7 @@
   var skipSettingsSave = false;
   $('settings').addEventListener('close', function () { if (skipSettingsSave) { skipSettingsSave = false; return; } var b = baby(); b.name = $('nameInput').value.trim() || b.name; b.birth = $('birthInput').value; b.sex = $('sexInput').value;
     readInboxFields();
-    var h = parseFloat($('frHours').value); data.feedRemind = { on: $('frOn').checked, mode: $('frMode').value, hours: h >= 0.5 && h <= 12 ? h : 3 };
+    var h = parseFloat($('frHours').value); data.feedRemind = { on: $('frOn').checked, mode: $('frMode').value, hours: h >= 0.5 && h <= 12 ? h : 3 }; var tm = parseInt($('trMin').value, 10); data.timerRemind = { on: $('trOn').checked, minutes: tm >= 10 && tm <= 180 ? tm : 40 };
     data.autoSave = $('autoSave').checked; save(); render(); updateInboxStatus(); });
   $('delBabyBtn').onclick = function () {
     var b = baby(); if (data.babies.length < 2) return;

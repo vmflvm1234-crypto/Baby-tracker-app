@@ -193,10 +193,23 @@ function news_() {
     return null;
   }
 
+  // 시각·동사·조사·숫자를 걷어내고 남은 말 (이유식 메뉴, 병원 사유 등)
+  function leftover(text, kill) {
+    var t = ' ' + text + ' ';
+    t = t.replace(/(오전|오후|아침|점심|저녁|밤|새벽)?\s*\d+\s*시\s*(\d+\s*분|반)?\s*(에|쯤|경)?/g, ' ')
+      .replace(/(\d+(?:\.\d+)?|한|두|세|네|다섯)\s*(시간|분)\s*(반\s*)?(전|뒤|후)(에|쯤)?/g, ' ')
+      .replace(/(방금|아까|지금|어제|오늘|조금 전|좀 전)(에)?/g, ' ');
+    (kill || []).forEach(function (re) { t = t.replace(re, ' '); });
+    t = t.replace(/\s(먹었|먹였|먹음|먹어|먹이|했|했음|해써|다녀왔|갔다\s*왔|갔다왔|맞았|맞음|맞혔|받았|받음|마셨|마심|봤|줬|주었|발랐|있었)[가-힣]*/g, ' ')
+      .replace(/\s(그리고|으로|로|을|를|은|는|이|가|도|만|요|어요|에서|에|정도|쯤|좀|잘|다|약간)(?=\s)/g, ' ')
+      .replace(/([가-힣])(으로|를|을|은|는|도)(?=\s)/g, '$1');
+    return t.replace(/[.,!?~]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
   // 대소변 양: 많이 / 보통 / 조금
   function diaperSize(text) {
-    if (/(많이|많아|많은|많았|엄청|잔뜩|듬뿍|가득|폭탄|대량|왕창|한바가지|흥건|넘쳤|샜)/.test(text)) return 'large';
-    if (/(조금|적게|적어|적은|적었|살짝|찔끔|약간|쪼금|쬐끔|소량)/.test(text)) return 'small';
+    if (/많(?!지\s*않)/.test(text) || /(엄청|잔뜩|듬뿍|가득|폭탄|대량|왕창|한바가지|흥건|넘쳤|샜)/.test(text)) return 'large';
+    if (/(조금|적(?!당)|살짝|찔끔|약간|쪼금|쬐끔|소량)/.test(text)) return 'small';
     if (/(보통|적당)/.test(text)) return 'normal';
     return null;
   }
@@ -233,7 +246,10 @@ function news_() {
       rec.type = 'play'; rec.note = (text.match(/(터미타임|산책)/) || [''])[0] || undefined;
       if ((m = durMinutes(text))) rec.minutes = m;
     } else if (/(병원|접종|검진|진료)/.test(text)) {
-      rec.type = 'hospital'; rec.note = (text.match(/(예방접종|접종|검진|진료)/) || ['병원'])[0];
+      rec.type = 'hospital';
+      var kw = (text.match(/(예방접종|접종|영유아\s*검진|검진|진료|입원|응급실)/) || [''])[0].replace(/^접종$/, '예방접종');
+      var why = leftover(text, [/(예방\s*접종|접종|영유아\s*검진|검진|진료|병원|소아과|응급실|입원)/g]);
+      rec.note = [kw, why].filter(Boolean).join(' · ') || '진료';
     } else if (/유축/.test(text) && !/(먹|젖병)/.test(text)) {
       rec.type = 'pump';
       if ((m = text.match(/(\d+)\s*(?:ml|밀리|미리|cc|씨씨)/i))) rec.amount = +m[1];
@@ -254,13 +270,19 @@ function news_() {
       } else rec.type = 'sleep_start';
       // "2시간 잤어": 시각을 말하지 않았다면 방금 깬 것으로 보고 시작 시각을 거꾸로 계산
       if (rec.type === 'sleep' && !time.matched) rec.time = new Date(now.getTime() - rec.minutes * 60000).toISOString();
-    } else if (/(대변|응가|똥|변을|배변|큰 거|큰거)/.test(text)) {
+    } else if (/(대변|응가|똥|변을|배변|큰 거|큰거|설사)/.test(text)) {
       rec.type = 'diaper'; rec.kind = /(소변|쉬|오줌)/.test(text) ? 'both' : 'poop';
       var notes = [];
       if (/(묽|설사)/.test(text)) notes.push('묽음'); else if (/(단단|딱딱|된)/.test(text)) notes.push('단단함');
       if ((m = text.match(/(초록|녹색|노란|노랑|황금|갈색|검은|검정|까만|흰|하얀|빨간|피)/))) notes.push({ 초록: '초록색', 녹색: '초록색', 노란: '노란색', 노랑: '노란색', 황금: '황금색', 갈색: '갈색', 검은: '검은색', 검정: '검은색', 까만: '검은색', 흰: '흰색', 하얀: '흰색', 빨간: '붉은색', 피: '혈변 의심' }[m[1]]);
       if (notes.length) rec.note = notes.join(', ');
       if ((m = diaperSize(text))) rec.size = m;
+      if (rec.kind === 'both') {   // "소변 많이 대변 조금": 각각의 양
+        var pi = text.search(/(소변|쉬|오줌)/), qi = text.search(/(대변|응가|똥|변을|배변|큰 거|큰거|설사)/);
+        var pSeg = pi < qi ? text.slice(pi, qi) : text.slice(pi), qSeg = qi < pi ? text.slice(qi, pi) : text.slice(qi);
+        var ps = diaperSize(pSeg), qs = diaperSize(qSeg);
+        if (ps && qs && ps !== qs) { rec.peeSize = ps; rec.poopSize = qs; rec.size = qs; }
+      }
     } else if (/(소변|쉬|오줌|기저귀|쉬야)/.test(text)) {
       rec.type = 'diaper'; rec.kind = 'pee';
       if ((m = diaperSize(text))) rec.size = m;
@@ -274,12 +296,26 @@ function news_() {
       if ((m = text.match(/머리\s*둘레\s*(?:는|가)?\s*(\d+(?:\.\d+)?)/))) rec.headCm = parseFloat(m[1]);
     } else if (/(약|해열제|시럽|타이레놀|부루펜|맥시부펜|챔프|비타민|유산균|철분제|항생제|연고)/.test(text)) {
       rec.type = 'medicine';
-      rec.note = (text.match(/(해열제|시럽|타이레놀|부루펜|맥시부펜|챔프|비타민D?|유산균|철분제|항생제|감기약|연고)/) || [null, '약'])[1];
-      if ((m = text.match(/(\d+(?:\.\d+)?)\s*(ml|밀리|미리|cc|씨씨|방울|알|포)/i))) rec.note += ' ' + m[1] + (/^(ml|밀리|미리|cc|씨씨)$/i.test(m[2]) ? 'ml' : m[2]);
-    } else if (/(이유식|죽|퓌레|밥)/.test(text)) {
+      var names = [], re = /(해열제|시럽|타이레놀|부루펜|맥시부펜|챔프|비타민\s*D|비타민|유산균|철분제|항생제|연고|[가-힣]{1,4}약)(?=$|[^가-힣]|이랑|랑|하고|이|을|를|은|는|도)/g, mm;
+      while ((mm = re.exec(text))) { var nm = mm[1].replace(/\s+/g, ''); if (nm !== '약' && names.indexOf(nm) < 0) names.push(nm); }
+      rec.note = names.join(' ') || '약';
+      if ((m = text.match(/(\d+(?:\.\d+)?|한|두|세|네|다섯|반)\s*(ml|밀리|미리|cc|씨씨|방울|알|포|정|스푼|숟가락)/i))) {
+        var q = /^\d/.test(m[1]) ? m[1] : { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 반: 0.5 }[m[1]];
+        rec.note += ' ' + q + (/^(ml|밀리|미리|cc|씨씨)$/i.test(m[2]) ? 'ml' : m[2]);
+      }
+    } else if (/(이유식|미음|죽|퓌레|퓨레|밥|간식|떡뻥|과자|요거트|요구르트|치즈|바나나|사과|배즙|고구마|감자|단호박|과일)/.test(text) && !/(분유|모유|수유)/.test(text)) {
       rec.type = 'solid';
-      if ((m = text.match(/(\d+)\s*(?:ml|밀리|미리|cc|씨씨|그램|g\b)/i))) rec.amount = +m[1];
-      if ((m = text.match(/([가-힣]+(?:미음|죽|퓌레))/)) && m[1] !== '이유식') rec.note = m[1];
+      if ((m = text.match(/(\d+(?:\.\d+)?)\s*(?:ml|밀리|미리|cc|씨씨)/i))) { rec.amount = +m[1]; rec.unit = 'ml'; }
+      else if ((m = text.match(/(\d+(?:\.\d+)?)\s*(?:그램|그람|g\b)/i))) rec.amount = +m[1];
+      else if ((m = bareAmount(text))) rec.amount = m;
+      if ((m = text.match(/(반|한|두|세|네|다섯|\d+)\s*(그릇|공기|숟가락|숟갈|스푼|입|조각|개)/))) rec.portion = m[1] + ' ' + m[2];
+      var menu = leftover(text, [/(\d+(?:\.\d+)?)\s*(ml|밀리|미리|cc|씨씨|그램|그람|g\b)/gi, /(반|한|두|세|네|다섯|\d+)\s*(그릇|공기|숟가락|숟갈|스푼|입|조각|개)/g,
+        /(?:^|\s)\d{1,3}(?=\s|$)/g, /(이유식|간식|아침|점심|저녁|오전|오후|양은?|먹기|먹은|양)/g]);
+      if (menu) rec.note = menu + (/간식/.test(text) && !/간식/.test(menu) ? ' (간식)' : '');
+      else if (/간식/.test(text)) rec.note = '간식';
+    } else if (/(?:^|\s)(물|보리차|주스|쥬스|생수|우유|두유)(?=\s|을|를|만|도|$|\d)/.test(text) && !/(분유|모유|수유|유축)/.test(text)) {
+      rec.type = 'drink'; rec.note = text.match(/(보리차|주스|쥬스|생수|우유|두유|물)/)[1].replace('쥬스', '주스');
+      if ((m = text.match(/(\d+)\s*(?:ml|밀리|미리|cc|씨씨)/i))) rec.amount = +m[1]; else if ((m = bareAmount(text))) rec.amount = m;
     } else if (/(모유|젖|직수|수유|분유|먹|ml|밀리|미리|cc)/i.test(text) && /(시작|물렸|물리기|먹이기\s*시작|먹기\s*시작|끝|종료|그만|마쳤|마침|뗐|떼었|다\s*먹)/.test(text) && !/(\d+)\s*분\s*(?:동안|간)/.test(text)) {
       // 수유 시작/끝: 시작하면 타이머, 끝나면 그 사이 시간을 계산해 기록 ("왼쪽 모유 시작" → "모유 왼쪽 끝")
       var ending = /(끝|종료|그만|마쳤|마침|뗐|떼었|다\s*먹)/.test(text);
@@ -296,6 +332,8 @@ function news_() {
       if ((m = text.match(/(\d+)\s*(?:ml|밀리|미리|cc|씨씨)/i))) rec.amount = +m[1];
       else if (rec.method !== 'breast' && (m = bareAmount(text))) rec.amount = m;
       if ((m = durMinutes(text))) rec.minutes = m;
+      var lm = text.match(/(?:왼쪽|왼|좌측)\s*(\d+)\s*분/), rm = text.match(/(?:오른쪽|오른|우측)\s*(\d+)\s*분/);
+      if (lm && rm) { rec.leftMin = +lm[1]; rec.rightMin = +rm[1]; rec.minutes = rec.leftMin + rec.rightMin; }
       if (/양쪽|양 쪽/.test(text) || (/(왼쪽|왼|좌측)/.test(text) && /(오른쪽|오른|우측)/.test(text))) rec.side = 'both';
       else if (/(왼쪽|왼|좌측)/.test(text)) rec.side = 'left';
       else if (/(오른쪽|오른|우측)/.test(text)) rec.side = 'right';
@@ -327,13 +365,16 @@ function news_() {
     switch (r.type) {
       case 'feed':
         var base = r.method === 'breast' ? '모유' : r.method === 'pumped' ? '유축 수유' : '분유';
-        return base + (r.side ? ' ' + SIDE[r.side] : '') + (r.amount ? ' ' + r.amount + 'ml' : '') + (r.minutes ? ' ' + r.minutes + '분' : '');
+        return base + (r.side ? ' ' + SIDE[r.side] : '') + (r.amount ? ' ' + r.amount + 'ml' : '') + (r.minutes ? ' ' + r.minutes + '분' : '') +
+          (r.leftMin && r.rightMin ? ' (왼 ' + r.leftMin + '·오 ' + r.rightMin + ')' : '');
       case 'pump': return '유축' + (r.amount ? ' ' + r.amount + 'ml' : '') + (r.minutes ? ' ' + r.minutes + '분' : '');
-      case 'solid': return '이유식' + (r.note ? ' ' + r.note : '') + (r.amount ? ' ' + r.amount + 'g' : '');
-      case 'sleep': return '수면 ' + Math.floor(r.minutes / 60) + '시간 ' + (r.minutes % 60) + '분';
+      case 'solid': return '이유식' + (r.note ? ' ' + r.note : '') + (r.amount ? ' ' + r.amount + (r.unit || 'g') : '') + (r.portion ? ' ' + r.portion : '');
+      case 'drink': return (r.note || '음료') + (r.amount ? ' ' + r.amount + 'ml' : '');
+      case 'sleep': return '수면 ' + (r.minutes >= 60 ? Math.floor(r.minutes / 60) + '시간' + (r.minutes % 60 ? ' ' + (r.minutes % 60) + '분' : '') : r.minutes + '분');
       case 'sleep_start': return '잠들었어요';
       case 'sleep_end': return '깼어요';
-      case 'diaper': return (r.kind === 'both' ? '소변+대변' : r.kind === 'poop' ? '대변' : '소변') + (r.size ? ' ' + SIZE[r.size] : '') + (r.note ? ' (' + r.note + ')' : '');
+      case 'diaper': return (r.peeSize && r.poopSize ? '소변 ' + SIZE[r.peeSize] + '+대변 ' + SIZE[r.poopSize] :
+        (r.kind === 'both' ? '소변+대변' : r.kind === 'poop' ? '대변' : '소변') + (r.size ? ' ' + SIZE[r.size] : '')) + (r.note ? ' (' + r.note + ')' : '');
       case 'feed_start': return (r.method === 'formula' ? '분유' : '모유') + (r.side ? ' ' + SIDE[r.side] : '') + ' 수유 시작';
       case 'feed_end': return (r.method === 'formula' ? '분유' : r.method === 'breast' ? '모유' : '') + (r.side ? ' ' + SIDE[r.side] : '') + (r.method ? ' ' : '') + '수유 끝' + (r.amount ? ' ' + r.amount + 'ml' : '');
       case 'bath': return '목욕' + (r.minutes ? ' ' + r.minutes + '분' : '');

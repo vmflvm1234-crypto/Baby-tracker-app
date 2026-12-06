@@ -146,12 +146,14 @@
   <label class="check"><input id="frOn" type="checkbox"> 수유 시간이 되면 알려주기</label>
   <label>간격 <select id="frMode"><option value="auto">자동 (최근 수유 간격 평균)</option><option value="fixed">직접 지정</option></select></label>
   <label>직접 지정 간격 (시간) <input id="frHours" type="number" min="0.5" max="12" step="0.5"></label>
+  <label class="check"><input id="trOn" type="checkbox"> 수유 타이머를 켜 둔 채 잊으면 알려주기</label>
+  <label>타이머가 몇 분 넘게 켜져 있으면 <input id="trMin" type="number" min="10" max="180" step="5"></label>
   <div class="row"><button type="button" id="permBtn" class="ghost">알림 권한 허용</button></div>
   <p class="hint">앱이 열려 있거나 백그라운드에 있을 때 알려 드려요. 앱을 완전히 닫았을 때의 푸시 알림은 서버가 필요해서 나중에 추가할 예정이에요.</p>
   <div class="row"><button type="button" id="exportBtn" class="ghost">CSV</button><button type="button" id="backupBtn" class="ghost">백업 보내기</button><label class="filebtn ghost">불러오기<input id="restoreFile" type="file" accept=".json,application/json" hidden></label></div>
   <p id="backupHint" class="hint"></p>
   <div class="row"><button type="button" id="delBabyBtn" class="danger">이 아기 삭제</button><button value="close">닫기</button></div>
-  <p class="hint">기록은 이 기기의 브라우저에만 저장돼요. 기기를 바꿀 땐 백업 후 복원하세요.<br>말로 기록하는 육아일기 <span id="appVer">v1.5.0</span> <button type="button" class="small" id="updBtn">업데이트 확인</button></p>
+  <p class="hint">기록은 이 기기의 브라우저에만 저장돼요. 기기를 바꿀 땐 백업 후 복원하세요.<br>말로 기록하는 육아일기 <span id="appVer">v1.6.0</span> <button type="button" class="small" id="updBtn">업데이트 확인</button></p>
 </form></dialog>
 
 <dialog id="vaxDlg"><form method="dialog">
