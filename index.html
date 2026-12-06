@@ -37,7 +37,7 @@
 
     <section id="voice">
       <button id="micBtn" aria-label="음성으로 기록하기" aria-pressed="false"><span class="mic">🎤</span><span id="micLabel">눌러서 말하기</span></button>
-      <div><button type="button" id="dictBtn" class="ghost small">⌨️🎤 키보드 받아쓰기</button></div>
+      <div><button type="button" id="dictBtn" class="ghost small">⌨️🎤 키보드 받아쓰기</button> <button type="button" id="scRunBtn" class="ghost small" hidden>🎙 Siri 단축어로 말하기</button></div>
       <p id="transcript" aria-live="polite">예) “분유 120 먹었어”, “30분 전에 대변 봤어”, “잠들었어”</p>
       <form id="textForm" autocomplete="off">
         <input id="textInput" type="text" placeholder="또는 직접 입력해서 기록" aria-label="직접 입력">
@@ -136,6 +136,7 @@
   <p class="hint">“시리야, 아기 기록” → 잠금 화면에서 말로 기록. 설정 방법은 <a href="https://github.com/vmflvm1234-crypto/Baby-tracker-app/blob/claude/pensive-feynman-ip6dge/docs/SIRI.md" target="_blank" rel="noopener">Siri 연결 안내</a>를 보세요.</p>
   <label>웹 앱 주소 <input id="siriUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label>
   <label>비밀 키 <input id="siriKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <label>단축어 이름 <input id="scName" type="text" autocomplete="off" placeholder="아기 기록"></label>
   <div class="row" style="justify-content:space-between;align-items:center"><span id="siriStatus" class="hint"></span><button type="button" id="siriTest" class="ghost">연결 확인</button></div>
   <button type="button" id="scHelpBtn" class="wide">📱 단축어 만들기 도우미 (3단계)</button>
   <a id="siriDiag" class="hint diag" target="_blank" rel="noopener" hidden>🔎 원인 찾기: 브라우저에서 직접 열어 보기 → <b>{"ok":true,"pong":true}</b>가 보이면 서버는 정상, Google 로그인·오류 화면이 보이면 배포 설정 문제예요</a>
@@ -148,7 +149,7 @@
   <div class="row"><button type="button" id="exportBtn" class="ghost">CSV</button><button type="button" id="backupBtn" class="ghost">백업 보내기</button><label class="filebtn ghost">불러오기<input id="restoreFile" type="file" accept=".json,application/json" hidden></label></div>
   <p id="backupHint" class="hint"></p>
   <div class="row"><button type="button" id="delBabyBtn" class="danger">이 아기 삭제</button><button value="close">닫기</button></div>
-  <p class="hint">기록은 이 기기의 브라우저에만 저장돼요. 기기를 바꿀 땐 백업 후 복원하세요.<br>말로 기록하는 육아일기 <span id="appVer">v1.3.7</span> <button type="button" class="small" id="updBtn">업데이트 확인</button></p>
+  <p class="hint">기록은 이 기기의 브라우저에만 저장돼요. 기기를 바꿀 땐 백업 후 복원하세요.<br>말로 기록하는 육아일기 <span id="appVer">v1.3.8</span> <button type="button" class="small" id="updBtn">업데이트 확인</button></p>
 </form></dialog>
 
 <dialog id="vaxDlg"><form method="dialog">

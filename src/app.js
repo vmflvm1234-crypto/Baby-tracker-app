@@ -437,6 +437,7 @@
     var c = inbox(), el = $('siriStatus'); if (!el) return;
     el.textContent = !inboxReady() ? '연결 안 됨' : c.err ? '⚠ ' + c.err : c.last ? '연결됨 · 마지막 확인 ' + fmtTime(c.last) : '연결 확인 전';
     el.classList.toggle('warn', !!c.err);
+    $('scRunBtn').hidden = !(IOS && inboxReady());
     var dg = $('siriDiag');   // 브라우저에서 직접 열어 보면 원인이 바로 보임 (JSON이 보이면 서버는 정상)
     if (dg) { dg.hidden = !(c.err && inboxReady()); if (!dg.hidden) dg.href = inboxUrl({ action: 'ping' }); }
   }
@@ -650,6 +651,12 @@
   $('textInput').addEventListener('keydown', function () { clearTimeout(dictTimer); dictTimer = null; });   // 손으로 고치는 중이면 자동 기록 취소
   $('micBtn').onclick = function () { if (listening) stopVoice(); else if (speechBroken || (IOS && !SR)) dictate(); else startVoice(false); };
   $('dictBtn').onclick = dictate;
+  // 앱 안에서 Siri 단축어 실행: 단축어가 받아쓰기 → 수신함에 저장, 앱으로 돌아오면 수신함을 읽어 바로 기록됨
+  $('scRunBtn').onclick = function () {
+    voiceTip('단축어에서 말한 뒤 왼쪽 위 ◀로 돌아오면 기록이 들어와요.');
+    location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(inbox().scName || '아기 기록');
+  };
+  updateInboxStatus();
   if (speechBroken) { setMic(false); $('dictBtn').hidden = true; }   // 마이크 버튼이 곧 받아쓰기라 따로 둘 필요 없음
   document.addEventListener('visibilitychange', function () { if (document.hidden && sess) { var s0 = sess; s0.err = 'aborted'; killRecog(s0.r); finishVoice(s0); } });
   if (!SR && IOS) $('textInput').placeholder = '여기를 누르고 키보드 🎤로 말해도 돼요';
@@ -750,10 +757,11 @@
     var b = { id: uid(), name: n, birth: $('newBirth').value, sex: $('newSex').value }; data.babies.push(b); data.current = b.id; $('newName').value = ''; $('newBirth').value = ''; $('newSex').value = '';
     save(); render(); $('babies').close(); toast(n + ' 추가됨');
   };
-  $('menuBtn').onclick = function () { var b = baby(); $('siriUrl').value = inbox().url || ''; $('siriKey').value = inbox().key || ''; updateInboxStatus(); $('nameInput').value = b.name; $('birthInput').value = b.birth || ''; $('sexInput').value = b.sex || '';
+  $('menuBtn').onclick = function () { var b = baby(); $('siriUrl').value = inbox().url || ''; $('siriKey').value = inbox().key || ''; $('scName').value = inbox().scName || ''; updateInboxStatus(); $('nameInput').value = b.name; $('birthInput').value = b.birth || ''; $('sexInput').value = b.sex || '';
     $('frOn').checked = data.feedRemind.on; $('frMode').value = data.feedRemind.mode; $('frHours').value = data.feedRemind.hours; updatePerm(); updateBackupHint(); $('autoSave').checked = !!data.autoSave; $('delBabyBtn').hidden = data.babies.length < 2; $('settings').showModal(); };
   function readInboxFields() {
     var c = inbox(), u = $('siriUrl').value.replace(/\s+/g, ''), k = $('siriKey').value.trim();
+    c.scName = $('scName').value.trim();
     if (u !== c.url || k !== c.key) { c.url = u; c.key = k; c.cursor = 0; c.err = ''; c.last = ''; newsCache = null; try { localStorage.removeItem('baby-tracker:news'); } catch (e) {} }
   }
   $('siriTest').onclick = function () {
@@ -777,7 +785,8 @@
     function cp(v, label, ph) { return v ? '<span class="cpv">' + esc(v) + '</span><button type="button" class="small cp" data-copy="' + esc(v) + '" data-label="' + esc(label) + '">복사</button>' : '<span class="cpv miss">' + ph + '</span>'; }
     var steps = [
       ['단축어 만들기', '<b>단축어</b> 앱 → <b>단축어</b> 탭 → 오른쪽 위 <b>＋</b><br>맨 위 <b>“새로운 단축어”</b>를 누르고 <b>이름 변경</b> → <code>아기 기록</code><br><small>이 이름이 그대로 Siri를 부르는 말이 돼요.</small>'],
-      ['① 입력 요청', '아래 <b>동작 검색</b>에 <code>입력 요청</code> → 눌러서 추가<br>파란 글씨 <b>프롬프트</b>를 누르고 입력: ' + cp('무엇을 기록할까요?', '질문 문장') + '<br><small>“텍스트”는 그대로 두세요. Siri로 실행하면 Siri가 이 질문을 소리 내어 묻고 대답을 받아 적어요.</small>'],
+      ['① 입력 요청', '아래 <b>동작 검색</b>에 <code>입력 요청</code> → 눌러서 추가<br>파란 글씨 <b>프롬프트</b>를 누르고 입력: ' + cp('무엇을 기록할까요?', '질문 문장') + '<br><small>“텍스트”는 그대로 두세요. Siri로 실행하면 Siri가 이 질문을 소리 내어 묻고 대답을 받아 적어요.</small>' +
+        '<br><small>💡 앱 버튼·액션 버튼으로 실행할 때도 키보드 없이 바로 말로 받으려면 <code>입력 요청</code> 대신 <code>텍스트 받아쓰기</code>(언어: 한국어)를 쓰세요. 그때 ②의 <code>text</code> 값은 <b>받아쓴 텍스트</b>예요.</small>'],
       ['② URL 콘텐츠 가져오기', '<b>동작 검색</b>에 <code>URL 콘텐츠 가져오기</code> → 추가<br>파란 글씨 <b>URL</b>을 누르고 웹 앱 주소 붙여넣기:<br>' + cp(url, '웹 앱 주소', '⚠ 먼저 설정에 웹 앱 주소를 넣어 주세요') +
         '<br>동작 카드 오른쪽의 <b>⌄ / ›</b>(더 보기)를 눌러 펼친 뒤:<ul class="tips"><li><b>방법</b>: GET → <b>POST</b></li><li><b>요청 본문</b>: <b>JSON</b> (기본값)</li>' +
         '<li><b>＋ 새로운 필드 추가</b> → <b>텍스트</b>를 3번 해서 아래처럼 채워요<table class="kv"><tr><th>키</th><th>값</th></tr>' +
@@ -792,6 +801,7 @@
         '<li>②의 URL 칸을 지우고 아래 주소를 붙여넣은 뒤, 맨 끝 <code>text=</code> 바로 뒤에 <b>URL 인코딩된 텍스트</b> 변수를 넣기:<br>' + cp(url && key ? url + '?key=' + encodeURIComponent(key) + '&who=%EC%95%84%EB%B9%A0&text=' : '', 'GET 주소', '⚠ 웹 앱 주소와 비밀 키를 먼저 넣어 주세요') + '<br><small>엄마 폰은 <code>who=</code> 뒤를 <code>엄마</code>로 바꿔도 돼요.</small></li></ol>' +
         (url && key ? '서버 확인: <a href="' + esc(url + '?key=' + encodeURIComponent(key) + '&text=' + encodeURIComponent('메모 연결 시험')) + '" target="_blank" rel="noopener">사파리에서 시험 기록 보내기</a> → “메모…기록했어요”가 보이면 서버는 정상이에요.' : '')],
       ['Siri 설정', '<b>설정 → Siri</b>(또는 Apple Intelligence 및 Siri) → <b>“시리야” 듣기</b> 켜기, <b>잠겨 있을 때 Siri 허용</b> 켜기<br>이제 <b>“시리야, 아기 기록”</b>!'],
+      ['한 번 눌러 말하기 (선택)', '<b>앱 안</b>: 마이크 아래 <b>🎙 Siri 단축어로 말하기</b> → 말하고 왼쪽 위 <b>◀</b>로 돌아오면 기록이 들어와요. (단축어 이름이 다르면 설정의 <b>단축어 이름</b>에 적기)<br><b>액션 버튼</b>(아이폰 15 Pro 왼쪽 위 버튼): <b>설정 → 액션 버튼 → 단축어 → 아기 기록</b> → 잠금 상태에서도 꾹 누르고 바로 말하기'],
       ['아내 폰에 보내기', '단축어 앱에서 <b>아기 기록</b>을 길게 누르기 → <b>공유</b> → <b>iCloud 링크 복사</b> → 카카오톡으로 보내기<br>아내 폰에서 링크 열기 → <b>단축어 추가</b> → 편집에서 <code>who</code>만 <code>엄마</code>로.<br><small>링크에 비밀 키가 들어 있으니 둘이서만 주고받으세요.</small>']
     ];
     $('scSteps').innerHTML = steps.map(function (st, i) { return '<div class="scstep"><div class="n">' + (i + 1) + '</div><div><b class="t">' + st[0] + '</b><div>' + st[1] + '</div></div></div>'; }).join('');
@@ -803,7 +813,7 @@
   $('settings').addEventListener('close', function () { if (skipSettingsSave) { skipSettingsSave = false; return; } var b = baby(); b.name = $('nameInput').value.trim() || b.name; b.birth = $('birthInput').value; b.sex = $('sexInput').value;
     readInboxFields();
     var h = parseFloat($('frHours').value); data.feedRemind = { on: $('frOn').checked, mode: $('frMode').value, hours: h >= 0.5 && h <= 12 ? h : 3 };
-    data.autoSave = $('autoSave').checked; save(); render(); });
+    data.autoSave = $('autoSave').checked; save(); render(); updateInboxStatus(); });
   $('delBabyBtn').onclick = function () {
     var b = baby(); if (data.babies.length < 2) return;
     ask(b.name + '의 모든 기록을 삭제할까요? 되돌릴 수 없어요.', '삭제').then(function (yes) {

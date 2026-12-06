@@ -246,6 +246,11 @@ server.listen(0, async () => {
     await kp.evaluate(() => { const i = document.getElementById('textInput'); i.value = '소변 봤어'; i.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: '소변 봤어' })); });
     await kp.waitForFunction(() => !document.getElementById('confirm').hidden || JSON.parse(localStorage.getItem('baby-tracker:v2') || '{"records":[]}').records.length > 0, null, { timeout: 5000 });
     ok('아이폰: 처음부터 마이크 버튼 → 키보드 받아쓰기 → 자동 기록');
+    if (await kp.isVisible('#confirmYes')) await kp.click('#confirmYes');
+    assert.equal(await kp.isVisible('#scRunBtn'), false);
+    await kp.evaluate(() => { const d = JSON.parse(localStorage.getItem('baby-tracker:v2')); d.inbox = { url: 'https://script.google.com/macros/s/X/exec', key: 'k', cursor: 0, seen: {}, scName: '아기 기록' }; localStorage.setItem('baby-tracker:v2', JSON.stringify(d)); });
+    await kp.route('https://script.google.com/**', r => r.fulfill({ contentType: 'application/json', body: '{"ok":true,"items":[],"cursor":0}' }));
+    await kp.reload(); assert.ok(await kp.isVisible('#scRunBtn')); ok('아이폰: 수신함이 연결되면 Siri 단축어로 말하기 버튼');
     await ctx4.close();
     console.log(n + ' e2e checks passed');
   } catch (e) { console.error(e); process.exitCode = 1; }
