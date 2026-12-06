@@ -44,21 +44,42 @@ function inboxCore(sheet, now, newId, fetchNews) {
 }
 
 /* ---- Apps Script 진입점 ---- */
+// 시트에서 '확장 프로그램 → Apps Script'로 만들지 않고 따로 만든 스크립트여도 동작하도록,
+// 연결된 시트가 없으면 '육아기록 수신함' 시트를 한 번 만들어 그 ID를 기억합니다.
 function getSheet_() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(SHEET_NAME);
+  var ss = null;
+  try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch (e) {}
+  if (!ss) {
+    var props = PropertiesService.getScriptProperties(), id = props.getProperty('SHEET_ID');
+    if (id) { try { ss = SpreadsheetApp.openById(id); } catch (e) { ss = null; } }
+    if (!ss) { ss = SpreadsheetApp.create('육아기록 수신함'); props.setProperty('SHEET_ID', ss.getId()); }
+  }
+  var sh = ss.getSheetByName(SHEET_NAME);
   if (!sh) { sh = ss.insertSheet(SHEET_NAME); sh.appendRow(['id', 'at', 'who', 'text', 'memo']); }
   return sh;
 }
-function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
-function doPost(e) {
-  var lock = LockService.getScriptLock(); lock.waitLock(10000);
-  try {
-    var body = {};
-    try { body = JSON.parse(e.postData.contents); } catch (x) { body = e.parameter || {}; }
-    return json_(inboxCore(getSheet_(), new Date(), function () { return Utilities.getUuid(); }).post(body));
-  } finally { lock.releaseLock(); }
+// callback이 있으면 JSONP(<script>)로 응답 → 브라우저의 교차 출처 제한을 받지 않음
+function out_(o, cb) {
+  var t = JSON.stringify(o);
+  if (cb && /^[A-Za-z_$][\w$]{0,40}$/.test(cb)) return ContentService.createTextOutput(cb + '(' + t + ')').setMimeType(ContentService.MimeType.JAVASCRIPT);
+  return ContentService.createTextOutput(t).setMimeType(ContentService.MimeType.JSON);
 }
-function doGet(e) { return json_(inboxCore(getSheet_(), new Date(), null, news_).list(e.parameter)); }
+function fail_(e) { return { ok: false, error: 'server', detail: String(e && e.message || e).slice(0, 200), say: '수신함에 문제가 있어요. 앱의 연결 확인을 눌러 주세요.' }; }
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(10000);
+    var body = {};
+    try { body = JSON.parse(e.postData.contents); } catch (x) { body = (e && e.parameter) || {}; }
+    return out_(inboxCore(getSheet_(), new Date(), function () { return Utilities.getUuid(); }).post(body));
+  } catch (err) { return out_(fail_(err)); }
+  finally { try { lock.releaseLock(); } catch (x) {} }
+}
+function doGet(e) {
+  var q = (e && e.parameter) || {};
+  try { return out_(inboxCore(getSheet_(), new Date(), null, news_).list(q), q.callback); }
+  catch (err) { return out_(fail_(err), q.callback); }
+}
 
 // Google 뉴스 RSS를 가져와 주제별 최신 기사 목록으로 (1시간 캐시)
 function parseRss(xml, limit) {

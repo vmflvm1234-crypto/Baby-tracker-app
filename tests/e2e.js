@@ -134,6 +134,27 @@ server.listen(0, async () => {
     assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('baby-tracker:v2')).records.length), cnt0 + 3); ok('Siri 수신함: 다시 가져와도 중복 없음');
     assert.match(await p.innerText('#timeline'), /🎙 Siri · 아빠 iPhone/); ok('Siri 출처 표시');
 
+    // Safari처럼 일반 요청이 막히는 경우: fetch는 HTML(로그인/리디렉션) → JSONP로 연결
+    const GS2 = 'https://script.google.com/macros/s/SAFARI/exec';
+    await p.route(GS2 + '**', route => {
+      const q = new URL(route.request().url()).searchParams, cb = q.get('callback');
+      if (!cb) return route.fulfill({ status: 200, contentType: 'text/html', body: '<html>Google 로그인</html>' });
+      return route.fulfill({ contentType: 'text/javascript', body: cb + '(' + JSON.stringify(q.get('action') === 'ping' ? { ok: true, pong: true } : { ok: true, items: [], cursor: 3 }) + ')' });
+    });
+    await p.click('#menuBtn'); await p.fill('#siriUrl', 'https://script.google.com/macros/s/SAFARI/dev'); await p.click('#siriTest');
+    await p.waitForFunction(() => /\/dev/.test(document.getElementById('siriStatus').textContent)); ok('Siri 수신함: /dev 주소 안내');
+    await p.fill('#siriUrl', ' ' + GS2 + ' '); await p.click('#siriTest');
+    await p.waitForFunction(() => /연결됨/.test(document.getElementById('siriStatus').textContent)); ok('Siri 수신함: fetch 실패 시 JSONP로 연결');
+    // 서버에 아예 닿지 않으면 원인 안내 + 진단 링크
+    const GS3 = 'https://script.google.com/macros/s/DOWN/exec';
+    await p.route(GS3 + '**', route => route.abort());
+    await p.fill('#siriUrl', GS3); await p.click('#siriTest');
+    await p.waitForFunction(() => /모든 사용자/.test(document.getElementById('siriStatus').textContent));
+    assert.ok(await p.isVisible('#siriDiag')); assert.match(await p.getAttribute('#siriDiag', 'href'), /DOWN\/exec\?key=k3y&action=ping/); ok('Siri 수신함: 실패 원인 + 진단 링크');
+    await p.fill('#siriUrl', GS); await p.click('#siriTest'); await p.waitForFunction(() => /연결됨/.test(document.getElementById('siriStatus').textContent));
+    assert.ok(!(await p.isVisible('#siriDiag')));
+    await p.click('#settings button[value=close]'); await p.waitForTimeout(300);
+
     await p.click('[data-tab=info]');
     assert.match(await p.innerText('#tab-info'), /지금 시기: 4~5개월/); assert.match(await p.innerText('#tab-info'), /바로 병원/);
     await p.waitForFunction(() => /영아 수면 안전 수칙/.test(document.getElementById('news').textContent)); ok('육아정보 탭: 월령 가이드 · 위험 신호 · 최신 소식');

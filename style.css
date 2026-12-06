@@ -126,3 +126,9 @@ a.link{display:block;padding:9px 0;border-bottom:1px solid var(--line);color:var
 a.link small{display:block;color:var(--sub);font-size:12px}a.link span{font-size:15px}
 #siriStatus.warn{color:var(--bad)}
 #settings input[type=url]{display:block;width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+/* iOS 날짜·시간 입력칸이 폭을 넘치는 문제 */
+input[type=date],input[type=datetime-local],input[type=time]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;box-sizing:border-box;min-height:44px;text-align:left}
+input[type=date]::-webkit-date-and-time-value,input[type=datetime-local]::-webkit-date-and-time-value{text-align:left}
+dialog label{min-width:0}dialog form{min-width:0}
+a.diag{display:block;margin:4px 0 8px;line-height:1.5}
+#siriTest{white-space:nowrap;flex:none}

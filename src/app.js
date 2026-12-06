@@ -350,10 +350,46 @@
   // ----- Siri 수신함 (단축어 → Google Apps Script) -----
   function inbox() { return data.inbox || (data.inbox = { url: '', key: '', cursor: 0, seen: {} }); }
   function inboxReady() { var c = inbox(); return /^https:\/\/script\.google(usercontent)?\.com\//.test(c.url) && c.key; }
-  function inboxGet(params) {
+  function inboxUrl(params) {
     var c = inbox(), q = Object.keys(params).map(function (k) { return k + '=' + encodeURIComponent(params[k]); }).join('&');
-    return fetch(c.url + (c.url.indexOf('?') < 0 ? '?' : '&') + 'key=' + encodeURIComponent(c.key) + '&' + q, { cache: 'no-store' })
-      .then(function (r) { return r.json(); });
+    return c.url + (c.url.indexOf('?') < 0 ? '?' : '&') + 'key=' + encodeURIComponent(c.key) + (q ? '&' + q : '');
+  }
+  // JSONP: <script>로 불러오므로 Safari의 교차 출처 제한·리디렉션 문제를 피함
+  var jsonpN = 0;
+  function jsonp(url) {
+    return new Promise(function (res, rej) {
+      var name = '__btcb' + (++jsonpN) + Date.now().toString(36), sc = document.createElement('script'), done = false;
+      function end() { done = true; delete window[name]; sc.remove(); clearTimeout(t); }
+      window[name] = function (d) { if (!done) { end(); res(d); } };
+      sc.onerror = function () { if (!done) { end(); rej(new Error('network')); } };
+      var t = setTimeout(function () { if (!done) { end(); rej(new Error('timeout')); } }, 15000);
+      sc.src = url + '&callback=' + name; document.head.appendChild(sc);
+    });
+  }
+  function inboxGet(params) {
+    var url = inboxUrl(params);
+    return fetch(url, { cache: 'no-store', credentials: 'omit' })
+      .then(function (r) { return r.json(); })
+      .catch(function () { return jsonp(url); })   // fetch가 막히면 JSONP로 한 번 더
+      .then(function (d) {
+        if (!d || typeof d !== 'object') throw new Error('network');
+        if (!d.ok) { var er = new Error(d.error || 'error'); er.detail = d.detail; throw er; }
+        return d;
+      });
+  }
+  function inboxErr(e) {
+    var m = e && e.message;
+    if (m === 'key') return '비밀 키가 Code.gs의 SECRET과 달라요';
+    if (m === 'server') return '스크립트 오류: ' + (e.detail || '') + ' (Code.gs를 새 버전으로 다시 배포해 보세요)';
+    if (m === 'timeout') return '응답이 없어요 (인터넷 연결 확인)';
+    return '서버에 닿지 못했어요. 배포의 액세스 권한이 “모든 사용자”인지, 주소가 /exec로 끝나는지 확인해 주세요';
+  }
+  function urlProblem(u) {
+    if (!u) return '';
+    if (/\/dev(\?|$)/.test(u)) return '주소가 /dev로 끝나요. 배포 → 새 배포에서 받은 /exec 주소를 넣어 주세요';
+    if (/script\.google\.com\/(home|d\/)|\/edit/.test(u)) return '편집기 주소예요. 배포 → 배포 관리에서 “웹 앱 URL”을 복사해 주세요';
+    if (!/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec$/.test(u)) return '주소는 https://script.google.com/macros/s/…/exec 형태여야 해요';
+    return '';
   }
   function withBaby(bid, fn) { var prev = data.current; data.current = bid; try { return fn(); } finally { data.current = prev; } }
   // 받아 적은 문장 → 기록. 아기 이름이 들어 있으면 그 아기에게, 아니면 지금 선택된 아기에게.
@@ -393,7 +429,7 @@
         data.reminders = data.reminders.filter(function (x) { return r.rems.indexOf(x.id) < 0; }); save(); render();
       }); else if (manual) toast('새 Siri 기록이 없어요');
     }).catch(function (e) {
-      inbox().err = e.message === 'key' ? '비밀 키가 맞지 않아요' : '연결 실패 (' + e.message + ')'; save();
+      inbox().err = inboxErr(e); save();
       if (manual) toast('Siri 수신함: ' + inbox().err);
     }).then(function () { pulling = false; updateInboxStatus(); });
   }
@@ -401,6 +437,8 @@
     var c = inbox(), el = $('siriStatus'); if (!el) return;
     el.textContent = !inboxReady() ? '연결 안 됨' : c.err ? '⚠ ' + c.err : c.last ? '연결됨 · 마지막 확인 ' + fmtTime(c.last) : '연결 확인 전';
     el.classList.toggle('warn', !!c.err);
+    var dg = $('siriDiag');   // 브라우저에서 직접 열어 보면 원인이 바로 보임 (JSON이 보이면 서버는 정상)
+    if (dg) { dg.hidden = !(c.err && inboxReady()); if (!dg.hidden) dg.href = inboxUrl({ action: 'ping' }); }
   }
 
   // ----- 육아정보 탭 -----
@@ -672,15 +710,16 @@
   $('menuBtn').onclick = function () { var b = baby(); $('siriUrl').value = inbox().url || ''; $('siriKey').value = inbox().key || ''; updateInboxStatus(); $('nameInput').value = b.name; $('birthInput').value = b.birth || ''; $('sexInput').value = b.sex || '';
     $('frOn').checked = data.feedRemind.on; $('frMode').value = data.feedRemind.mode; $('frHours').value = data.feedRemind.hours; updatePerm(); updateBackupHint(); $('autoSave').checked = !!data.autoSave; $('delBabyBtn').hidden = data.babies.length < 2; $('settings').showModal(); };
   function readInboxFields() {
-    var c = inbox(), u = $('siriUrl').value.trim(), k = $('siriKey').value.trim();
+    var c = inbox(), u = $('siriUrl').value.replace(/\s+/g, ''), k = $('siriKey').value.trim();
     if (u !== c.url || k !== c.key) { c.url = u; c.key = k; c.cursor = 0; c.err = ''; c.last = ''; newsCache = null; try { localStorage.removeItem('baby-tracker:news'); } catch (e) {} }
   }
   $('siriTest').onclick = function () {
     readInboxFields(); save();
+    var up = urlProblem(inbox().url); if (up) { inbox().err = up; save(); updateInboxStatus(); toast(up); return; }
     if (!inboxReady()) { toast('웹 앱 주소(https://script.google.com/…)와 비밀 키를 넣어 주세요'); updateInboxStatus(); return; }
     $('siriStatus').textContent = '확인 중…';
     inboxGet({ action: 'ping' }).then(function (r) { if (!r.ok) throw new Error(r.error); inbox().err = ''; inbox().last = new Date().toISOString(); save(); toast('Siri 수신함 연결 성공 ✓'); pullInbox(false); })
-      .catch(function (e) { inbox().err = e.message === 'key' ? '비밀 키가 맞지 않아요' : '연결 실패 (' + e.message + ')'; save(); toast('Siri 수신함: ' + inbox().err); })
+      .catch(function (e) { inbox().err = inboxErr(e); save(); toast('Siri 수신함 연결 실패'); })
       .then(updateInboxStatus);
   };
   var skipSettingsSave = false;
