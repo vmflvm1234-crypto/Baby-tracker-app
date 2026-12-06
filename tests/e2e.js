@@ -180,6 +180,7 @@ server.listen(0, async () => {
     // / stop 뒤 onend가 안 옴 / 다음 세션 결과에 이전 문장이 앞에 붙음
     const ctx2 = await b.newContext({ ...devices['iPhone 15 Pro'] });
     await ctx2.addInitScript(() => {
+      localStorage.setItem('baby-ios-webspeech', '1');
       window.__srMade = 0; window.__srStarts = 0; let prev = '';
       class FakeSR {
         constructor() { window.__srMade++; this.running = false; this.used = false; }
@@ -210,6 +211,7 @@ server.listen(0, async () => {
     // 아이폰 홈 화면 앱 버그: 한 페이지에서 첫 번째만 되고 다음부터 소리를 못 받음 → 자동 새로고침 후 다시 됨
     const ctx3 = await b.newContext({ ...devices['iPhone 15 Pro'] });
     await ctx3.addInitScript(() => {
+      localStorage.setItem('baby-ios-webspeech', '1');
       let pageOk = 0;
       class FakeSR {
         start() { this.running = true; setTimeout(() => {
@@ -236,6 +238,15 @@ server.listen(0, async () => {
     assert.equal(await wp.evaluate(() => JSON.parse(localStorage.getItem('baby-tracker:v2')).records.filter(r => r.type === 'feed').length), 2);
     ok('아이폰 음성: 그다음엔 마이크 버튼 → 키보드 받아쓰기, 말이 멈추면 자동 기록');
     await ctx3.close();
+
+    // 아이폰 기본: 처음부터 마이크 버튼 = 키보드 받아쓰기
+    const ctx4 = await b.newContext({ ...devices['iPhone 15 Pro'] }); const kp = await ctx4.newPage(); await kp.goto(url);
+    assert.match(await kp.innerText('#micLabel'), /받아쓰기/);
+    await kp.click('#micBtn'); assert.equal(await kp.evaluate(() => document.activeElement.id), 'textInput');
+    await kp.evaluate(() => { const i = document.getElementById('textInput'); i.value = '소변 봤어'; i.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: '소변 봤어' })); });
+    await kp.waitForFunction(() => !document.getElementById('confirm').hidden || JSON.parse(localStorage.getItem('baby-tracker:v2') || '{"records":[]}').records.length > 0, null, { timeout: 5000 });
+    ok('아이폰: 처음부터 마이크 버튼 → 키보드 받아쓰기 → 자동 기록');
+    await ctx4.close();
     console.log(n + ' e2e checks passed');
   } catch (e) { console.error(e); process.exitCode = 1; }
   finally { await b.close(); server.close(); }

@@ -632,7 +632,9 @@
   }
   // 키보드 받아쓰기: 입력칸을 열어 주고, 받아쓰기로 글자가 한꺼번에 들어오면 말이 멈춘 뒤 2초 뒤 자동 기록
   var speechBroken = false, dictTimer = null, dictPrevLen = 0;
-  try { speechBroken = IOS && sessionStorage.getItem('voiceBroken') === '1'; } catch (e) {}
+  // 아이폰은 웹 음성 인식이 앱 실행당 한 번만 되므로 처음부터 키보드 받아쓰기 사용
+  // (localStorage 'baby-ios-webspeech' = '1'이면 예전처럼 첫 번째는 웹 음성 인식)
+  try { speechBroken = IOS && (localStorage.getItem('baby-ios-webspeech') !== '1' || sessionStorage.getItem('voiceBroken') === '1'); } catch (e) { speechBroken = IOS; }
   function dictate() {
     var inp = $('textInput'); inp.focus(); dictPrevLen = inp.value.length;
     voiceTip('⌨️ 키보드 아래쪽 🎤를 누르고 말하세요. 말이 끝나면 2초 뒤 자동으로 기록해요.', true);
@@ -648,7 +650,7 @@
   $('textInput').addEventListener('keydown', function () { clearTimeout(dictTimer); dictTimer = null; });   // 손으로 고치는 중이면 자동 기록 취소
   $('micBtn').onclick = function () { if (listening) stopVoice(); else if (speechBroken || (IOS && !SR)) dictate(); else startVoice(false); };
   $('dictBtn').onclick = dictate;
-  if (speechBroken) setMic(false);
+  if (speechBroken) { setMic(false); $('dictBtn').hidden = true; }   // 마이크 버튼이 곧 받아쓰기라 따로 둘 필요 없음
   document.addEventListener('visibilitychange', function () { if (document.hidden && sess) { var s0 = sess; s0.err = 'aborted'; killRecog(s0.r); finishVoice(s0); } });
   if (!SR && IOS) $('textInput').placeholder = '여기를 누르고 키보드 🎤로 말해도 돼요';
   $('textForm').onsubmit = function (e) { e.preventDefault(); clearTimeout(dictTimer); dictTimer = null; dictPrevLen = 0; var v = $('textInput').value.trim(); if (v) { $('textInput').value = ''; $('transcript').textContent = v; handleText(v); } };
