@@ -5,7 +5,7 @@
    설치 방법은 docs/SIRI.md 참고. 아래 SECRET만 바꾸면 됩니다. */
 
 // ▼▼▼ 아무도 모르는 긴 문자열로 바꾸세요 (앱 설정과 단축어에 같은 값을 넣습니다) ▼▼▼
-var SECRET = 'CHANGE-ME';
+var SECRET = '1234';
 // ▲▲▲
 
 var SHEET_NAME = 'inbox';
