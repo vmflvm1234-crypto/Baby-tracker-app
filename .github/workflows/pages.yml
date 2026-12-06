@@ -48,5 +48,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+      - name: 업로드가 반영될 때까지 잠깐 대기 (바로 배포하면 'Fetching artifact metadata failed'가 가끔 남)
+        run: sleep 20
       - id: deployment
         uses: actions/deploy-pages@v4
