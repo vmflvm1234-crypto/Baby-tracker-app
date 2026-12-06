@@ -743,6 +743,11 @@
         '<tr><td><code>who</code></td><td><code>아빠</code> 또는 <code>엄마</code></td></tr></table></li></ul>'],
       ['③ 텍스트 말하기', '<b>동작 검색</b>에 <code>텍스트 말하기</code> → 추가<br>자동으로 <b>“URL의 콘텐츠 말하기”</b>로 이어져요. 아니라면 파란 칸을 누르고 <b>URL의 콘텐츠</b>를 고르세요.'],
       ['시험 실행 (잠금 해제 상태에서)', '오른쪽 아래 <b>▶</b>를 눌러 실행 → “분유 120 먹었어” 입력 → <b>“분유 120ml, 기록했어요.”</b>라고 읽어주면 성공!<br>처음 실행 때 <b>“script.google.com에 연결 허용?”</b>이 나오면 <b>항상 허용</b>. (잠금 화면에서 막히지 않게 미리 허용)'],
+      ['“네트워크 연결이 유실되었습니다”가 나오면', '먼저 ▶로 한 번 더 실행해 보세요(서버가 잠들어 있으면 첫 번째가 실패하기도 해요). 계속 나오면 <b>GET 방식</b>으로 바꾸세요. (서버 v1.3.1 이상, 새 버전으로 재배포 필요)' +
+        '<ol class="tips"><li>①과 ② 사이에 <code>URL 인코딩</code> 동작 추가 → 입력은 <b>제공된 입력</b></li>' +
+        '<li>②의 <b>방법</b>을 <b>GET</b>으로 되돌리고, 요청 본문 필드는 모두 지우기</li>' +
+        '<li>②의 URL 칸을 지우고 아래 주소를 붙여넣은 뒤, 맨 끝 <code>text=</code> 바로 뒤에 <b>URL 인코딩된 텍스트</b> 변수를 넣기:<br>' + cp(url && key ? url + '?key=' + encodeURIComponent(key) + '&who=%EC%95%84%EB%B9%A0&text=' : '', 'GET 주소', '⚠ 웹 앱 주소와 비밀 키를 먼저 넣어 주세요') + '<br><small>엄마 폰은 <code>who=</code> 뒤를 <code>엄마</code>로 바꿔도 돼요.</small></li></ol>' +
+        (url && key ? '서버 확인: <a href="' + esc(url + '?key=' + encodeURIComponent(key) + '&text=' + encodeURIComponent('메모 연결 시험')) + '" target="_blank" rel="noopener">사파리에서 시험 기록 보내기</a> → “메모…기록했어요”가 보이면 서버는 정상이에요.' : '')],
       ['Siri 설정', '<b>설정 → Siri</b>(또는 Apple Intelligence 및 Siri) → <b>“시리야” 듣기</b> 켜기, <b>잠겨 있을 때 Siri 허용</b> 켜기<br>이제 <b>“시리야, 아기 기록”</b>!'],
       ['아내 폰에 보내기', '단축어 앱에서 <b>아기 기록</b>을 길게 누르기 → <b>공유</b> → <b>iCloud 링크 복사</b> → 카카오톡으로 보내기<br>아내 폰에서 링크 열기 → <b>단축어 추가</b> → 편집에서 <code>who</code>만 <code>엄마</code>로.<br><small>링크에 비밀 키가 들어 있으니 둘이서만 주고받으세요.</small>']
     ];

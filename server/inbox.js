@@ -66,18 +66,23 @@ function out_(o, cb) {
 }
 function fail_(e) { return { ok: false, error: 'server', detail: String(e && e.message || e).slice(0, 200), say: '수신함에 문제가 있어요. 앱의 연결 확인을 눌러 주세요.' }; }
 function say_(t) { return ContentService.createTextOutput(String(t || '')).setMimeType(ContentService.MimeType.TEXT); }
-function doPost(e) {
-  var lock = LockService.getScriptLock(), body = {};
-  try {
-    lock.waitLock(10000);
-    try { body = JSON.parse(e.postData.contents); } catch (x) { body = (e && e.parameter) || {}; }
+function add_(body) {
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(10000);
     var res = inboxCore(getSheet_(), new Date(), function () { return Utilities.getUuid(); }).post(body);
-    return body.fmt === 'json' ? out_(res) : say_(res.say);   // 단축어는 문장만 받아 바로 '텍스트 말하기'
+    return body.fmt === 'json' ? out_(res) : say_(res.say);
   } catch (err) { return body && body.fmt === 'json' ? out_(fail_(err)) : say_(fail_(err).say); }
   finally { try { lock.releaseLock(); } catch (x) {} }
 }
+function doPost(e) {
+  var body = {};
+  try { body = JSON.parse(e.postData.contents); } catch (x) { body = (e && e.parameter) || {}; }
+  return add_(body);
+}
 function doGet(e) {
   var q = (e && e.parameter) || {};
+  // 단축어가 POST에서 '네트워크 연결이 유실되었습니다'를 낼 때 쓰는 GET 기록: ?key=..&text=..&who=..
+  if (q.text != null && !q.action) return add_(q);
   try { return out_(inboxCore(getSheet_(), new Date(), null, news_).list(q), q.callback); }
   catch (err) { return out_(fail_(err), q.callback); }
 }
