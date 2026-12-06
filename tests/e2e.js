@@ -225,10 +225,16 @@ server.listen(0, async () => {
     const wp = await ctx3.newPage(); await wp.goto(url);
     const say3 = async () => { await wp.click('#micBtn'); await wp.waitForFunction(() => !document.getElementById('confirm').hidden, null, { timeout: 6000 }); await wp.click('#confirmYes'); };
     await say3();
-    await Promise.all([wp.waitForNavigation({ timeout: 12000 }), wp.click('#micBtn')]);
-    assert.match(await wp.innerText('#transcript'), /다시 눌러/);
-    await say3(); assert.equal(await wp.evaluate(() => JSON.parse(localStorage.getItem('baby-tracker:v2')).records.filter(r => r.type === 'feed').length), 2);
-    ok('아이폰 음성: 두 번째에 글자가 안 오고 멈추면 6초 뒤 새로고침해서 다시 준비');
+    await wp.click('#micBtn'); await wp.waitForFunction(() => /키보드 받아쓰기로/.test(document.getElementById('transcript').textContent), null, { timeout: 9000 });
+    ok('아이폰 음성: 두 번째에 글자가 안 오고 멈추면 키보드 받아쓰기로 안내');
+    await wp.click('#micBtn'); assert.equal(await wp.evaluate(() => document.activeElement.id), 'textInput');
+    await wp.evaluate(() => { const i = document.getElementById('textInput'); i.value = '분유 90'; i.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: '분유 90' })); });
+    await wp.waitForTimeout(800);
+    await wp.evaluate(() => { const i = document.getElementById('textInput'); i.value = '분유 90 먹었어'; i.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: ' 먹었어' })); });
+    await wp.waitForFunction(() => !document.getElementById('confirm').hidden, null, { timeout: 5000 });
+    assert.match(await wp.innerText('#confirmList'), /분유 90ml/); await wp.click('#confirmYes');
+    assert.equal(await wp.evaluate(() => JSON.parse(localStorage.getItem('baby-tracker:v2')).records.filter(r => r.type === 'feed').length), 2);
+    ok('아이폰 음성: 그다음엔 마이크 버튼 → 키보드 받아쓰기, 말이 멈추면 자동 기록');
     await ctx3.close();
     console.log(n + ' e2e checks passed');
   } catch (e) { console.error(e); process.exitCode = 1; }
